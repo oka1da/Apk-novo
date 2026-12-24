@@ -69,6 +69,22 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            mutex.withLock {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        // "wt" trunca o arquivo caso o usuário sobrescreva um backup maior
+                        getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!
+                            .use { it.write(read().toJson().encodeToByteArray()) }
+                    }
+                }
+                    .onSuccess { message = "Backup exportado." }
+                    .onFailure { message = "Não foi possível exportar o backup." }
+            }
+        }
+    }
+
     private fun read(): Library =
         if (file.baseFile.exists()) Library.fromJson(file.readFully().decodeToString()) else Library()
 

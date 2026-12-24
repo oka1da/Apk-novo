@@ -6,7 +6,7 @@ Versão nativa (Kotlin + Jetpack Compose) do [CifraMaster](https://github.com/ok
 
 O build é manual: em **Actions → Build debug APK**, clique em **Run workflow** e, quando terminar, baixe o artefato `CifraMaster-debug`.
 
-O APK de debug usa o ID `com.onrender.cifras_app2.twa.nativo`, então instala ao lado do app atual. Para levar seu repertório, use **Exportar JSON** no app atual e **Importar** no novo.
+O APK de debug usa o ID `com.onrender.cifras_app2.twa.nativo`, então instala ao lado do app atual. Para levar seu repertório, use **Exportar JSON** no app atual e, no novo, **menu lateral → Importar backup**.
 
 ## Compilar
 
@@ -28,8 +28,10 @@ Para o CI assinar sempre com a mesma chave (permitindo atualizar sem desinstalar
 - [x] Criar e editar músicas e setlists
 - [x] Tela inicial com navegação por pílulas, favoritas e últimas tocadas
 - [x] Dock flutuante (Fila rápida, Afinador e Metrônomo ainda como "Em breve")
+- [x] Menu lateral e barras de pesquisa (com voz e buscas recentes)
+- [x] Exportar backup
 - [ ] Fila rápida
-- [ ] Exportar backup e importar TXT/PDF
+- [ ] Importar TXT/PDF
 - [ ] Login Google e sincronização com o Drive
 - [ ] Busca online
 - [ ] Afinador e metrônomo

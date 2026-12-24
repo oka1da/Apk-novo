@@ -33,12 +33,12 @@ import androidx.compose.ui.unit.sp
 
 private const val STROKE = 1.8f
 
-private fun icon(build: ImageVector.Builder.() -> Unit): ImageVector =
+internal fun icon(build: ImageVector.Builder.() -> Unit): ImageVector =
     ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
         .apply(build)
         .build()
 
-private fun ImageVector.Builder.line(data: String, width: Float = STROKE) {
+internal fun ImageVector.Builder.line(data: String, width: Float = STROKE) {
     addPath(
         pathData = addPathNodes(data),
         stroke = SolidColor(Color.Black),

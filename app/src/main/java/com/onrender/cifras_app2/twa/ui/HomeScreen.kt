@@ -31,9 +31,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,57 +82,139 @@ fun HomeScreen(
     onNewSong: () -> Unit,
     onNewPlaylist: () -> Unit,
     onImport: () -> Unit,
+    searching: Boolean,
+    onSearchingChange: (Boolean) -> Unit,
+    onOpenMenu: () -> Unit,
 ) {
-    var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Cada aba guarda a própria pesquisa
+    var tabQueries by rememberSaveable { mutableStateOf(mapOf<Int, String>()) }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     val pager = rememberPagerState { PILLS.size }
     val pills = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val sorted = remember(library.songs) { library.songs.sortedBy { searchable(it.title) } }
 
-    fun closeSearch() {
-        searching = false
-        query = ""
-    }
-    BackHandler(enabled = searching || pager.currentPage != 0) {
-        if (searching) closeSearch() else scope.launch { pager.animateScrollToPage(0) }
-    }
-    LaunchedEffect(pager.targetPage) { pills.animateScrollToItem((pager.targetPage - 1).coerceAtLeast(0)) }
+    val context = LocalContext.current
+    val recentSearches = remember { RecentSearches(context) }
+    val focus = LocalFocusManager.current
+    val searchFocus = remember { FocusRequester() }
+    val tab = pager.targetPage
+    val tabQuery = tabQueries[tab].orEmpty()
 
+    fun closeSearch() {
+        recentSearches.add(query)
+        query = ""
+        onSearchingChange(false)
+    }
+    BackHandler(enabled = searching || tabQuery.isNotEmpty() || pager.currentPage != 0) {
+        when {
+            searching -> closeSearch()
+            tabQuery.isNotEmpty() -> {
+                tabQueries = tabQueries - tab
+                focus.clearFocus()
+            }
+            else -> scope.launch { pager.animateScrollToPage(0) }
+        }
+    }
+    LaunchedEffect(pager.targetPage) {
+        focus.clearFocus()
+        pills.animateScrollToItem((pager.targetPage - 1).coerceAtLeast(0))
+    }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("CifraMaster", fontWeight = FontWeight.Bold) },
-                actions = {
-                    TextButton(onClick = onImport, enabled = !loading) { Text("Importar") }
-                    TextButton(onClick = { if (searching) closeSearch() else searching = true }) {
-                        Text(if (searching) "Fechar" else "Buscar")
-                    }
-                },
-            )
+            if (searching) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(start = 4.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = ::closeSearch) { Icon(AppIcons.Back, contentDescription = "Fechar busca") }
+                    PillSearch(
+                        query,
+                        { query = it },
+                        Modifier.weight(1f),
+                        searchFocus,
+                        onSearch = { recentSearches.add(query) },
+                    )
+                    // Dentro do topBar porque o campo precisa existir antes do foco.
+                    // O teclado só abre numa busca nova, não ao voltar de uma música.
+                    LaunchedEffect(Unit) { if (query.isEmpty()) searchFocus.requestFocus() }
+                }
+            } else {
+                // Na tela inicial o nome fica ao lado do menu; nas demais abas vira a pesquisa da aba
+                val home = PILLS[tab] == "Início" || PILLS[tab] == "Todas"
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onOpenMenu) { Icon(AppIcons.Menu, contentDescription = "Abrir menu") }
+                    },
+                    title = {
+                        if (home) {
+                            Text("CifraMaster", fontWeight = FontWeight.Bold)
+                        } else {
+                            PillSearch(
+                                tabQuery,
+                                { tabQueries = if (it.isEmpty()) tabQueries - tab else tabQueries + (tab to it) },
+                                Modifier.fillMaxWidth().padding(end = 12.dp),
+                            )
+                        }
+                    },
+                    actions = {
+                        if (home) {
+                            IconButton(onClick = { onSearchingChange(true) }) {
+                                Icon(AppIcons.Search, contentDescription = "Buscar")
+                            }
+                        }
+                    },
+                )
+            }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             when {
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
 
-                searching -> {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        placeholder = { Text("Buscar música ou artista") },
-                        singleLine = true,
-                        shape = CircleShape,
-                        colors = TextFieldDefaults.colors(
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                    )
+                searching -> Box(Modifier.imePadding()) {
                     val term = searchable(query.trim())
-                    val results = sorted.filter { term in searchable("${it.title} ${it.artist}") }
-                    Page { songRows(results, "Nenhuma música encontrada.", onOpenSong) }
+                    Page {
+                        if (term.isEmpty()) {
+                            if (recentSearches.terms.isNotEmpty()) {
+                                item { RecentHeader(recentSearches::clear) }
+                                items(recentSearches.terms) { recent ->
+                                    RecentRow(recent, onPick = { query = recent }, onRemove = { recentSearches.remove(recent) })
+                                }
+                            }
+                        } else {
+                            val songs = sorted.filter { term in searchable("${it.title} ${it.artist}") }
+                            val playlists = library.playlists
+                                .filter {
+                                    val name = searchable(it.name)
+                                    if (term.length == 1) name.startsWith(term) else term in name
+                                }
+                                .sortedBy { searchable(it.name) }
+                            if (songs.isEmpty() && playlists.isEmpty()) empty("Nenhuma música encontrada no repertório.")
+                            if (songs.isNotEmpty()) {
+                                header("Músicas", songs.size)
+                                songRows(songs, "") {
+                                    recentSearches.add(query)
+                                    onOpenSong(it)
+                                }
+                            }
+                            if (playlists.isNotEmpty()) {
+                                header("Setlists", playlists.size)
+                                items(playlists) { playlist ->
+                                    PlaylistCard(
+                                        playlist,
+                                        library.songsOf(playlist).size,
+                                        onOpen = {
+                                            recentSearches.add(query)
+                                            onOpenPlaylist(playlist)
+                                        },
+                                        onPlay = { onPlayPlaylist(playlist) },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 else -> {
@@ -144,8 +233,12 @@ fun HomeScreen(
                         }
                     }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                        val term = searchable(tabQueries[page].orEmpty().trim())
+                        fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
                         Page {
-                            val playlists = library.playlists
+                            val playlists =
+                                if (page == 1) library.playlists.filter { term in searchable(it.name) } else library.playlists
+                            val noMatch = "Nada encontrado."
                             when (page) {
                                 0, 1 -> {
                                     val playlistCard: @Composable (Playlist) -> Unit = { playlist ->
@@ -161,7 +254,7 @@ fun HomeScreen(
                                     }
                                     header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist)
                                     if (page == 1) {
-                                        if (playlists.isEmpty()) empty("Nenhum setlist ainda.")
+                                        if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
                                         items(playlists, key = { "pl:${it.id}" }) { playlistCard(it) }
                                     } else {
                                         preview("setlists", playlists, "Nenhum setlist ainda.", expanded, { expanded = it }, playlistCard)
@@ -184,11 +277,15 @@ fun HomeScreen(
                                     songRows(sorted, "Nenhuma música ainda.", onOpenSong)
                                 }
                                 3 -> {
-                                    val favorites = library.songsByIds(library.favorites)
+                                    val favorites = library.songsByIds(library.favorites).filter(::matches)
                                     header("Favoritas", favorites.size)
-                                    songRows(favorites, "Toque em ☆ numa cifra para favoritar.", onOpenSong)
+                                    songRows(
+                                        favorites,
+                                        if (term.isEmpty()) "Toque em ☆ numa cifra para favoritar." else noMatch,
+                                        onOpenSong,
+                                    )
                                 }
-                                else -> groups(PILLS[page], sorted, expanded, { expanded = it }, onOpenSong)
+                                else -> groups(PILLS[page], sorted, term, expanded, { expanded = it }, onOpenSong)
                             }
                         }
                     }
@@ -201,24 +298,28 @@ fun HomeScreen(
 private fun LazyListScope.groups(
     pill: String,
     songs: List<Song>,
+    term: String,
     expanded: List<String>,
     onExpand: (List<String>) -> Unit,
     onOpen: (Song) -> Unit,
 ) {
-    val groups = songs.groupBy { song ->
-        when (pill) {
-            "Estilo" -> song.style.ifBlank { "Outros" }
-            "Afinação" -> tuningLabel(song.tuning)
-            "Tom" -> song.key.ifBlank { "Sem tom" }
-            else -> song.artist.ifBlank { "Sem artista" }
-        }
-    }.toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
+    fun label(song: Song) = when (pill) {
+        "Estilo" -> song.style.ifBlank { "Outros" }
+        "Afinação" -> tuningLabel(song.tuning)
+        "Tom" -> song.key.ifBlank { "Sem tom" }
+        else -> song.artist.ifBlank { "Sem artista" }
+    }
+    val groups = songs
+        .filter { term in searchable("${it.title} ${it.artist} ${label(it)}") }
+        .groupBy(::label)
+        .toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
 
     header(pill, groups.size)
-    if (groups.isEmpty()) empty("Nenhuma música ainda.")
+    if (groups.isEmpty()) empty(if (term.isEmpty()) "Nenhuma música ainda." else "Nada encontrado.")
     groups.forEach { (name, members) ->
         val id = "$pill:$name"
-        val open = id in expanded
+        // Durante a pesquisa os grupos abrem para mostrar o que foi encontrado
+        val open = term.isNotEmpty() || id in expanded
         item(key = id) {
             Card(
                 onClick = { onExpand(if (open) expanded - id else expanded + id) },

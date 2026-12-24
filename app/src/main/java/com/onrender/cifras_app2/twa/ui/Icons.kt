@@ -1,0 +1,29 @@
+package com.onrender.cifras_app2.twa.ui
+
+private fun lineIcon(data: String) = icon { line(data) }
+
+private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
+
+internal object AppIcons {
+    val Menu = lineIcon("M4 6h16M4 12h16M4 18h16")
+    val Search = lineIcon(circle(11f, 11f, 7f) + "M20 20l-3.8-3.8")
+    val Back = lineIcon("M20 12H4M11 19l-7-7 7-7")
+    val Close = lineIcon("M18 6L6 18M6 6l12 12")
+    val Mic = lineIcon("M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6")
+    val Clock = lineIcon(circle(12f, 12f, 9f) + "M12 7v5l3 2")
+    val Chevron = lineIcon("M9 6l6 6-6 6")
+    val NewSong = lineIcon("M14 3H6v18h12V7ZM14 3v4h4M12 11v6M9 14h6")
+    val NewPlaylist = lineIcon("M4 6h16M4 11h10M4 16h7M17 13v8M13 17h8")
+    val Import = lineIcon("M12 3v12M7 10l5 5 5-5M4 17v4h16v-4")
+    val Export = lineIcon("M12 15V3M7 8l5-5 5 5M4 17v4h16v-4")
+    val Settings = lineIcon(
+        "M4 7h9M19 7h1M4 17h1M11 17h9" + circle(16f, 7f, 3f) + circle(8f, 17f, 3f),
+    )
+    val Share = lineIcon(
+        circle(18f, 5f, 2.5f) + circle(6f, 12f, 2.5f) + circle(18f, 19f, 2.5f) + "M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6",
+    )
+    val Star = lineIcon("M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8Z")
+    val Help = lineIcon(circle(12f, 12f, 9f) + "M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.1")
+    val Shield = lineIcon("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6Z")
+    val Info = lineIcon(circle(12f, 12f, 9f) + "M12 11v6M12 7.5v.1")
+}
