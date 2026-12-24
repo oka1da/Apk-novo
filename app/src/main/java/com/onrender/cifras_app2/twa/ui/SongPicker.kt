@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -65,6 +66,7 @@ private enum class SongSort(val label: String, val field: (Song) -> String) {
  * Com [onAddPlaylist], o "+" de um setlist inclui o próprio setlist em vez das músicas dele.
  * Com [onViewSelected], o botão "Ver" da barra inferior chama quem abriu o menu.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SongPicker(
     title: String,
