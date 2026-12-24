@@ -1,1 +1,34 @@
-# Apk-novo
+# CifraMaster (nativo)
+
+Versão nativa (Kotlin + Jetpack Compose) do [CifraMaster](https://github.com/oka1da/CifraMaster), hoje feito em Capacitor.
+
+## Baixar o APK
+
+Em **Actions → Build debug APK**, abra a execução mais recente e baixe o artefato `CifraMaster-debug`.
+
+O APK de debug usa o ID `com.onrender.cifras_app2.twa.nativo`, então instala ao lado do app atual. Para levar seu repertório, use **Exportar JSON** no app atual e **Importar** no novo.
+
+## Compilar
+
+Requer JDK 21 e Android SDK 37.
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+```
+
+## Assinatura
+
+Para o CI assinar sempre com a mesma chave (permitindo atualizar sem desinstalar), crie o secret `CIFRAMASTER_DEBUG_KEYSTORE_BASE64` com o keystore de debug padrão em Base64 (senha `android`, alias `androiddebugkey`).
+
+## Migração
+
+- [x] Importar backup JSON (mesclando por data de alteração)
+- [x] Lista, busca e setlists
+- [x] Leitor com transposição, fonte e rolagem automática
+- [ ] Criar e editar músicas e setlists
+- [ ] Exportar backup e importar TXT/PDF
+- [ ] Login Google e sincronização com o Drive
+- [ ] Busca online
+- [ ] Afinador e metrônomo
+- [ ] Diagramas de acordes, favoritas e configurações de tema
+- [ ] Assinatura de release e troca do app antigo
