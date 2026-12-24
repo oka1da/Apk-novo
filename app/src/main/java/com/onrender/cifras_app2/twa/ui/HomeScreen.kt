@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.onrender.cifras_app2.twa.data.Library
 import com.onrender.cifras_app2.twa.data.Playlist
@@ -54,6 +56,8 @@ import java.text.Normalizer
 
 private val PILLS = listOf("Início", "Setlists", "Todas", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
 private val ACCENTS = Regex("\\p{Mn}+")
+private const val PREVIEW_SIZE = 4
+private val CARD_MODIFIER = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
 
 internal fun searchable(text: String) =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
@@ -144,9 +148,7 @@ fun HomeScreen(
                             val playlists = library.playlists
                             when (page) {
                                 0, 1 -> {
-                                    header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist)
-                                    if (playlists.isEmpty()) empty("Nenhum setlist ainda.")
-                                    items(playlists, key = { "pl:${it.id}" }) { playlist ->
+                                    val playlistCard: @Composable (Playlist) -> Unit = { playlist ->
                                         PlaylistCard(
                                             playlist,
                                             library.songsOf(playlist).size,
@@ -154,13 +156,26 @@ fun HomeScreen(
                                             onPlay = { onPlayPlaylist(playlist) },
                                         )
                                     }
-                                    if (page == 0) {
-                                        val recents = library.songsByIds(library.recents)
-                                        if (recents.isNotEmpty()) {
-                                            header("Últimas tocadas", recents.size)
-                                            songRows(recents, "", onOpenSong)
-                                        } else if (library.songs.isEmpty()) {
+                                    val songCard: @Composable (Song) -> Unit = { song ->
+                                        SongCard(song) { onOpenSong(song) }
+                                    }
+                                    header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist)
+                                    if (page == 1) {
+                                        if (playlists.isEmpty()) empty("Nenhum setlist ainda.")
+                                        items(playlists, key = { "pl:${it.id}" }) { playlistCard(it) }
+                                    } else {
+                                        preview("setlists", playlists, "Nenhum setlist ainda.", expanded, { expanded = it }, playlistCard)
+                                        if (library.songs.isEmpty()) {
                                             item { Welcome(onImport) }
+                                        } else {
+                                            val inPlaylists = playlists.flatMapTo(HashSet()) { it.songIds }
+                                            val loose = sorted.filterNot { it.id in inPlaylists }
+                                            header("Sem setlist", loose.size)
+                                            preview("loose", loose, "Todas as músicas estão em setlists.", expanded, { expanded = it }, songCard)
+
+                                            val recents = library.songsByIds(library.recents)
+                                            header("Últimas tocadas", recents.size)
+                                            preview("recents", recents, "Nenhuma música tocada ainda.", expanded, { expanded = it }, songCard)
                                         }
                                     }
                                 }
@@ -221,6 +236,41 @@ private fun LazyListScope.groups(
     }
 }
 
+/** Seção da tela inicial: mostra os primeiros itens e o botão "Ver mais". */
+private fun <T> LazyListScope.preview(
+    id: String,
+    list: List<T>,
+    emptyText: String,
+    expanded: List<String>,
+    onExpand: (List<String>) -> Unit,
+    row: @Composable (T) -> Unit,
+) {
+    if (list.isEmpty()) empty(emptyText)
+    val key = "home:$id"
+    val open = key in expanded
+    items(if (open) list else list.take(PREVIEW_SIZE)) { row(it) }
+    if (list.size > PREVIEW_SIZE) {
+        item(key = key) {
+            TextButton(
+                onClick = { onExpand(if (open) expanded - key else expanded + key) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            ) { Text(if (open) "Ver menos" else "Ver mais (${list.size - PREVIEW_SIZE})") }
+        }
+    }
+}
+
+@Composable
+private fun SongCard(song: Song, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = CARD_MODIFIER) {
+        ListItem(
+            headlineContent = { Text(song.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingContent = { Text(song.key, fontWeight = FontWeight.Bold) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+}
+
 @Composable
 private fun Welcome(onImport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -237,7 +287,8 @@ private fun Page(content: LazyListScope.() -> Unit) {
 private fun LazyListScope.header(title: String, count: Int, action: String? = null, onAction: () -> Unit = {}) {
     item(key = "header:$title") {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            // Altura mínima igual com ou sem botão, para as margens das seções ficarem iguais
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("$title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -267,9 +318,9 @@ internal fun SongRow(song: Song, onClick: () -> Unit) {
 
 @Composable
 private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onPlay: () -> Unit) {
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Card(onClick = onOpen, modifier = CARD_MODIFIER) {
         ListItem(
-            headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold) },
+            headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = { Text(songCount(count)) },
             trailingContent = { if (count > 0) TextButton(onClick = onPlay) { Text("▶") } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
