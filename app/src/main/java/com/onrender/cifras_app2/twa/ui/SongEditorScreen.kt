@@ -57,7 +57,7 @@ private val KEYS = listOf(
 fun SongEditorScreen(
     song: Song?,
     onClose: () -> Unit,
-    onSave: (SongDraft, done: () -> Unit) -> Unit,
+    onSave: (SongDraft) -> Unit,
     onDelete: () -> Unit,
 ) {
     val initial = remember(song) { song?.let(SongDraft::of) ?: SongDraft() }
@@ -97,7 +97,7 @@ fun SongEditorScreen(
             )
         },
         bottomBar = {
-            SaveBar("Salvar cifra", title.isNotBlank() && artist.isNotBlank(), close) { onSave(draft) {} }
+            SaveBar("Salvar cifra", title.isNotBlank() && artist.isNotBlank(), close) { onSave(draft) }
         },
     ) { padding ->
         Column(
