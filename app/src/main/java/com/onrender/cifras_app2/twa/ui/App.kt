@@ -3,43 +3,152 @@ package com.onrender.cifras_app2.twa.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.onrender.cifras_app2.twa.LibraryViewModel
+import com.onrender.cifras_app2.twa.data.Song
+import java.util.UUID
+
+private fun newId(prefix: String) = "$prefix-${UUID.randomUUID()}"
 
 @Composable
 fun CifraMasterApp(viewModel: LibraryViewModel) {
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Setlist de onde a música foi aberta, para oferecer a próxima
+    var queueId by rememberSaveable { mutableStateOf<String?>(null) }
+    var queueIndex by rememberSaveable { mutableIntStateOf(0) }
     var playlistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editSongId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importBackup)
     }
-    // Preserva a rolagem e a busca da tela inicial enquanto o leitor está aberto
+    // Preserva a aba, a rolagem e a busca da tela inicial enquanto outra tela está aberta
     val screens = rememberSaveableStateHolder()
+    val snackbar = remember { SnackbarHostState() }
+
+    val message = viewModel.message
+    LaunchedEffect(message) {
+        if (message != null) {
+            snackbar.showSnackbar(message)
+            viewModel.message = null
+        }
+    }
 
     val library = viewModel.library
-    val song = library.songs.firstOrNull { it.id == songId }
+    val queue = library.playlists.firstOrNull { it.id == queueId }?.let(library::songsOf).orEmpty()
 
-    if (song != null) {
-        BackHandler { songId = null }
-        ReaderScreen(song, onBack = { songId = null })
-    } else {
-        screens.SaveableStateProvider("home") {
-            HomeScreen(
-                library = library,
-                loading = viewModel.loading,
-                message = viewModel.message,
-                onMessageShown = { viewModel.message = null },
-                openPlaylist = library.playlists.firstOrNull { it.id == playlistId },
-                onOpenPlaylist = { playlistId = it?.id },
-                onOpenSong = { songId = it.id },
-                // Alguns gerenciadores de arquivos não marcam .json como application/json
-                onImport = { importer.launch(arrayOf("*/*")) },
-            )
+    fun open(song: Song, fromPlaylist: String? = null, index: Int = 0) {
+        songId = song.id
+        queueId = fromPlaylist
+        queueIndex = index
+        viewModel.update { it.markPlayed(song.id) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        val editingSong = editSongId
+        val editingPlaylist = editPlaylistId
+        val song = library.song(songId)
+        val openPlaylist = library.playlists.firstOrNull { it.id == playlistId }
+
+        when {
+            editingSong != null -> key(editingSong) {
+                SongEditorScreen(
+                    song = library.song(editingSong),
+                    onClose = { editSongId = null },
+                    onSave = { draft ->
+                        viewModel.update("Cifra salva.", onSaved = { editSongId = null }) {
+                            it.saveSong(editingSong, draft, System.currentTimeMillis())
+                        }
+                    },
+                    onDelete = {
+                        viewModel.update("Cifra excluída.", onSaved = { editSongId = null }) {
+                            it.deleteSong(editingSong, System.currentTimeMillis())
+                        }
+                    },
+                )
+            }
+
+            editingPlaylist != null -> key(editingPlaylist) {
+                PlaylistEditorScreen(
+                    playlist = library.playlists.firstOrNull { it.id == editingPlaylist },
+                    library = library,
+                    onClose = { editPlaylistId = null },
+                    onSave = { name, ids ->
+                        viewModel.update("Setlist salvo.", onSaved = { editPlaylistId = null }) {
+                            it.savePlaylist(editingPlaylist, name, ids, System.currentTimeMillis())
+                        }
+                    },
+                    onDelete = {
+                        viewModel.update("Setlist excluído.", onSaved = { editPlaylistId = null }) {
+                            it.deletePlaylist(editingPlaylist, System.currentTimeMillis())
+                        }
+                    },
+                )
+            }
+
+            song != null -> key(song.id, queueIndex) {
+                BackHandler { songId = null }
+                val next = queue.getOrNull(queueIndex + 1)
+                ReaderScreen(
+                    song = song,
+                    favorite = song.id in library.favorites,
+                    next = next,
+                    onNext = { next?.let { open(it, queueId, queueIndex + 1) } },
+                    onToggleFavorite = { viewModel.update { it.toggleFavorite(song.id) } },
+                    onEdit = { editSongId = song.id },
+                    onBack = { songId = null },
+                )
+            }
+
+            openPlaylist != null -> {
+                BackHandler { playlistId = null }
+                PlaylistScreen(
+                    name = openPlaylist.name,
+                    songs = library.songsOf(openPlaylist),
+                    onOpen = { index, item -> open(item, openPlaylist.id, index) },
+                    onEdit = { editPlaylistId = openPlaylist.id },
+                    onBack = { playlistId = null },
+                )
+            }
+
+            else -> screens.SaveableStateProvider("home") {
+                HomeScreen(
+                    library = library,
+                    loading = viewModel.loading,
+                    onOpenSong = { open(it) },
+                    onOpenPlaylist = { playlistId = it.id },
+                    onPlayPlaylist = { playlist ->
+                        library.songsOf(playlist).firstOrNull()?.let { open(it, playlist.id) }
+                    },
+                    onNewSong = { editSongId = newId("song") },
+                    onNewPlaylist = { editPlaylistId = newId("pl") },
+                    // Alguns gerenciadores de arquivos não marcam .json como application/json
+                    onImport = { importer.launch(arrayOf("*/*")) },
+                )
+            }
         }
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 80.dp),
+        )
     }
 }

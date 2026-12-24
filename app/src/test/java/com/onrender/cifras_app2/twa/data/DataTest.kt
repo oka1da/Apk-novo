@@ -41,6 +41,43 @@ class DataTest {
     }
 
     @Test
+    fun editingSongKeepsOriginalAndUnknownFields() {
+        val library = Library.fromJson(
+            """{"songs":[{"id":"1","title":"A","capo":2,"originalContent":"C","scrollTiming":{"durationSec":90},"bpm":100}]}""",
+        )
+
+        val song = library.saveSong("1", SongDraft(title = " B ", artist = "X", bpm = "999", content = "D"), 50)
+            .song("1")!!
+
+        assertEquals("B", song.title)
+        assertEquals("Outros", song.style)
+        assertEquals(2, song.capo)
+        assertFalse(song.json.has("bpm"))
+        assertEquals("C", song.json.getString("originalContent"))
+        assertTrue(song.json.has("scrollTiming"))
+        assertEquals("A", library.songs.single().title)
+    }
+
+    @Test
+    fun deletingSongCleansReferencesAndImportRestoresIt() {
+        val backup = Library.fromJson(
+            """{"songs":[{"id":"1"},{"id":"2"}],"playlists":[{"id":"p","songIds":["1","2"],"skippedSongIds":["1"]}],
+               "prefs":{"favorites":{"songIds":["1"]}}}""",
+        )
+
+        val deleted = Library.fromJson(backup.markPlayed("1").deleteSong("1", 99).toJson())
+
+        assertEquals(listOf("2"), deleted.playlists.single().songIds)
+        assertEquals(0, deleted.playlists.single().json.getJSONArray("skippedSongIds").length())
+        assertTrue(deleted.favorites.isEmpty() && deleted.recents.isEmpty())
+        assertEquals(mapOf("1" to 99L), deleted.deletedSongs)
+
+        val restored = deleted.merge(backup)
+        assertEquals(setOf("1", "2"), restored.songs.map { it.id }.toSet())
+        assertTrue(restored.deletedSongs.isEmpty())
+    }
+
+    @Test
     fun rejectsJsonThatIsNotABackup() {
         assertThrows(IllegalArgumentException::class.java) { Library.fromJson("""{"name":"x"}""") }
     }

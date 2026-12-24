@@ -25,10 +25,11 @@ Para o CI assinar sempre com a mesma chave (permitindo atualizar sem desinstalar
 - [x] Importar backup JSON (mesclando por data de alteração)
 - [x] Lista, busca e setlists
 - [x] Leitor com transposição, fonte e rolagem automática
-- [ ] Criar e editar músicas e setlists
+- [x] Criar e editar músicas e setlists
+- [x] Tela inicial com navegação por pílulas, favoritas e últimas tocadas
 - [ ] Exportar backup e importar TXT/PDF
 - [ ] Login Google e sincronização com o Drive
 - [ ] Busca online
 - [ ] Afinador e metrônomo
-- [ ] Diagramas de acordes, favoritas e configurações de tema
+- [ ] Diagramas de acordes e configurações de tema
 - [ ] Assinatura de release e troca do app antigo

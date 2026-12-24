@@ -11,48 +11,167 @@ data class Song(val json: JSONObject) {
     val id: String = json.text("id")
     val title: String = json.text("title")
     val artist: String = json.text("artist")
+    val style: String = json.text("style")
     val key: String = json.text("key")
+    val tuning: String = json.text("tuning")
     val capo: Int = json.optInt("capo")
+    val bpm: Int = json.optInt("bpm")
+    val notes: String = json.text("notes")
     val content: String = json.text("content")
     val updatedAt: Long = json.optLong("updatedAt")
+}
+
+/** Campos editáveis de uma cifra, como texto digitado no formulário. */
+data class SongDraft(
+    val title: String = "",
+    val artist: String = "",
+    val style: String = "",
+    val key: String = "C",
+    val tuning: String = "",
+    val bpm: String = "",
+    val notes: String = "",
+    val duration: String = "",
+    val refUrl: String = "",
+    val content: String = "",
+) {
+    companion object {
+        fun of(song: Song) = SongDraft(
+            title = song.title,
+            artist = song.artist,
+            style = song.style,
+            key = song.key.ifEmpty { "C" },
+            tuning = song.tuning,
+            bpm = if (song.bpm > 0) song.bpm.toString() else "",
+            notes = song.notes,
+            duration = song.json.text("duration"),
+            refUrl = song.json.text("refUrl"),
+            content = song.content,
+        )
+    }
 }
 
 data class Playlist(val json: JSONObject) {
     val id: String = json.text("id")
     val name: String = json.text("name")
-    val songIds: List<String> = json.optJSONArray("songIds")
-        ?.let { ids -> List(ids.length()) { ids.optString(it) } }
-        .orEmpty()
+    val songIds: List<String> = json.optJSONArray("songIds").strings()
     val updatedAt: Long = json.optLong("updatedAt")
 }
 
-data class Library(val songs: List<Song> = emptyList(), val playlists: List<Playlist> = emptyList()) {
+data class Library(
+    val songs: List<Song> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
+    val favorites: List<String> = emptyList(),
+    val recents: List<String> = emptyList(),
+    // Registro de exclusões, no formato usado pela sincronização do app antigo
+    val deletedSongs: Map<String, Long> = emptyMap(),
+    val deletedPlaylists: Map<String, Long> = emptyMap(),
+) {
 
-    fun songsOf(playlist: Playlist): List<Song> {
+    fun song(id: String?): Song? = songs.firstOrNull { it.id == id }
+
+    fun songsByIds(ids: List<String>): List<Song> {
         val byId = songs.associateBy { it.id }
-        return playlist.songIds.mapNotNull(byId::get)
+        return ids.mapNotNull(byId::get)
     }
 
-    /** Junta um backup à biblioteca; em conflito vence o item alterado por último. */
-    fun merge(other: Library) = Library(
-        songs = mergeById(songs, other.songs, { it.id }, { it.updatedAt }),
-        playlists = mergeById(playlists, other.playlists, { it.id }, { it.updatedAt }),
+    fun songsOf(playlist: Playlist): List<Song> = songsByIds(playlist.songIds)
+
+    /** Cria a cifra com o [id] informado ou atualiza a que já o usa. */
+    fun saveSong(id: String, draft: SongDraft, now: Long): Library {
+        val existing = song(id)
+        val json = existing?.json.copy()
+            .put("id", id)
+            .put("title", draft.title.trim())
+            .put("artist", draft.artist.trim())
+            .put("style", draft.style.trim().ifEmpty { "Outros" })
+            .put("key", draft.key)
+            .put("tuning", draft.tuning)
+            .put("notes", draft.notes.trim())
+            .put("content", draft.content)
+            .put("updatedAt", now)
+        val bpm = draft.bpm.trim().toIntOrNull()?.takeIf { it in 30..240 }
+        val refUrl = draft.refUrl.trim().takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+        json.putOrRemove("bpm", bpm)
+        json.putOrRemove("duration", draft.duration.trim().ifEmpty { null })
+        json.putOrRemove("refUrl", refUrl)
+        if (existing == null) {
+            json.put("originalKey", draft.key)
+                .put("originalContent", draft.content)
+                .put("capo", 0)
+                .put("originalCapo", 0)
+        }
+        return copy(songs = songs.upsert(Song(json)) { it.id }, deletedSongs = deletedSongs - id)
+    }
+
+    fun deleteSong(id: String, now: Long): Library = copy(
+        songs = songs.filterNot { it.id == id },
+        playlists = playlists.map {
+            if (id in it.songIds) it.with(it.name, it.songIds - setOf(id), now) else it
+        },
+        favorites = favorites - id,
+        recents = recents - id,
+        deletedSongs = deletedSongs + (id to now),
     )
+
+    fun savePlaylist(id: String, name: String, songIds: List<String>, now: Long): Library {
+        val base = playlists.firstOrNull { it.id == id } ?: Playlist(JSONObject().put("id", id))
+        return copy(
+            playlists = playlists.upsert(base.with(name.trim(), songIds, now)) { it.id },
+            deletedPlaylists = deletedPlaylists - id,
+        )
+    }
+
+    fun deletePlaylist(id: String, now: Long): Library = copy(
+        playlists = playlists.filterNot { it.id == id },
+        deletedPlaylists = deletedPlaylists + (id to now),
+    )
+
+    fun toggleFavorite(id: String): Library =
+        copy(favorites = if (id in favorites) favorites - id else listOf(id) + favorites)
+
+    fun markPlayed(id: String): Library = copy(recents = (listOf(id) + (recents - id)).take(MAX_RECENTS))
+
+    /** Junta um backup à biblioteca; em conflito vence o item alterado por último. */
+    fun merge(other: Library): Library {
+        val mergedSongs = mergeById(songs, other.songs, { it.id }, { it.updatedAt })
+        val mergedPlaylists = mergeById(playlists, other.playlists, { it.id }, { it.updatedAt })
+        // Importar um backup traz de volta o que havia sido excluído
+        return Library(
+            songs = mergedSongs,
+            playlists = mergedPlaylists,
+            favorites = (favorites + other.favorites).distinct(),
+            recents = (recents + other.recents).distinct().take(MAX_RECENTS),
+            deletedSongs = (deletedSongs + other.deletedSongs) - mergedSongs.map { it.id }.toSet(),
+            deletedPlaylists = (deletedPlaylists + other.deletedPlaylists) - mergedPlaylists.map { it.id }.toSet(),
+        )
+    }
 
     fun toJson(): String = JSONObject()
         .put("version", 2)
         .put("songs", JSONArray(songs.map { it.json }))
         .put("playlists", JSONArray(playlists.map { it.json }))
+        .put("favorites", JSONObject().put("songIds", JSONArray(favorites)))
+        .put("recents", JSONArray(recents))
+        .put("deleted", JSONObject().put("songs", JSONObject(deletedSongs)).put("playlists", JSONObject(deletedPlaylists)))
         .toString()
 
     companion object {
+        private const val MAX_RECENTS = 10
+
         /** Aceita o "Exportar JSON" e o arquivo de sincronização do Google Drive. */
         fun fromJson(text: String): Library {
             val root = JSONObject(text.removePrefix("\uFEFF"))
             require(root.has("songs") || root.has("playlists")) { "Arquivo não é um backup do CifraMaster" }
+            // O arquivo do Drive guarda as favoritas dentro de "prefs"
+            val favorites = root.optJSONObject("favorites") ?: root.optJSONObject("prefs")?.optJSONObject("favorites")
+            val deleted = root.optJSONObject("deleted")
             return Library(
                 songs = root.objects("songs").map(::Song).filter { it.id.isNotEmpty() },
                 playlists = root.objects("playlists").map(::Playlist).filter { it.id.isNotEmpty() },
+                favorites = favorites?.optJSONArray("songIds").strings(),
+                recents = root.optJSONArray("recents").strings(),
+                deletedSongs = deleted?.optJSONObject("songs").timestamps(),
+                deletedPlaylists = deleted?.optJSONObject("playlists").timestamps(),
             )
         }
 
@@ -60,6 +179,9 @@ data class Library(val songs: List<Song> = emptyList(), val playlists: List<Play
             val array = optJSONArray(name) ?: return emptyList()
             return (0 until array.length()).mapNotNull(array::optJSONObject)
         }
+
+        private fun JSONObject?.timestamps(): Map<String, Long> =
+            this?.keys()?.asSequence()?.associateWith { optLong(it) }.orEmpty()
 
         private fun <T> mergeById(current: List<T>, incoming: List<T>, id: (T) -> String, updatedAt: (T) -> Long): List<T> {
             val result = LinkedHashMap<String, T>()
@@ -72,6 +194,28 @@ data class Library(val songs: List<Song> = emptyList(), val playlists: List<Play
         }
     }
 }
+
+private fun <T> List<T>.upsert(item: T, id: (T) -> String): List<T> =
+    if (any { id(it) == id(item) }) map { if (id(it) == id(item)) item else it } else this + item
+
+private fun Playlist.with(name: String, songIds: List<String>, now: Long): Playlist {
+    val copy = json.copy().put("name", name).put("songIds", JSONArray(songIds)).put("updatedAt", now)
+    copy.optJSONArray("skippedSongIds")?.let { skipped ->
+        copy.put("skippedSongIds", JSONArray(skipped.strings().filter { it in songIds }))
+    }
+    // Capas em cache no app antigo deixam de valer quando as músicas mudam
+    copy.remove("coverArtsSig")
+    return Playlist(copy)
+}
+
+private fun JSONObject?.copy(): JSONObject = if (this == null) JSONObject() else JSONObject(toString())
+
+private fun JSONObject.putOrRemove(name: String, value: Any?) {
+    if (value == null) remove(name) else put(name, value)
+}
+
+private fun JSONArray?.strings(): List<String> =
+    if (this == null) emptyList() else List(length()) { optString(it) }
 
 // optString devolveria o texto "null" para valores nulos no JSON
 private fun JSONObject.text(name: String): String = if (isNull(name)) "" else optString(name)

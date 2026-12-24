@@ -5,22 +5,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -29,106 +36,146 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onrender.cifras_app2.twa.data.Library
 import com.onrender.cifras_app2.twa.data.Playlist
 import com.onrender.cifras_app2.twa.data.Song
+import kotlinx.coroutines.launch
 import java.text.Normalizer
 
+private val PILLS = listOf("Início", "Setlists", "Todas", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
 private val ACCENTS = Regex("\\p{Mn}+")
 
-private fun searchable(text: String) =
+internal fun searchable(text: String) =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
+
+internal fun songCount(count: Int) = if (count == 1) "1 música" else "$count músicas"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     library: Library,
     loading: Boolean,
-    message: String?,
-    onMessageShown: () -> Unit,
-    openPlaylist: Playlist?,
-    onOpenPlaylist: (Playlist?) -> Unit,
     onOpenSong: (Song) -> Unit,
+    onOpenPlaylist: (Playlist) -> Unit,
+    onPlayPlaylist: (Playlist) -> Unit,
+    onNewSong: () -> Unit,
+    onNewPlaylist: () -> Unit,
     onImport: () -> Unit,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    val snackbar = remember { SnackbarHostState() }
+    var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val pager = rememberPagerState { PILLS.size }
+    val pills = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val sorted = remember(library.songs) { library.songs.sortedBy { searchable(it.title) } }
 
-    LaunchedEffect(message) {
-        if (message != null) {
-            snackbar.showSnackbar(message)
-            onMessageShown()
-        }
+    fun closeSearch() {
+        searching = false
+        query = ""
     }
-    if (openPlaylist != null) BackHandler { onOpenPlaylist(null) }
+    BackHandler(enabled = searching || pager.currentPage != 0) {
+        if (searching) closeSearch() else scope.launch { pager.animateScrollToPage(0) }
+    }
+    LaunchedEffect(pager.targetPage) { pills.animateScrollToItem((pager.targetPage - 1).coerceAtLeast(0)) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(openPlaylist?.name ?: "CifraMaster", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (openPlaylist != null) TextButton(onClick = { onOpenPlaylist(null) }) { Text("Voltar") }
-                },
+                title = { Text("CifraMaster", fontWeight = FontWeight.Bold) },
                 actions = {
-                    if (openPlaylist == null) TextButton(onClick = onImport, enabled = !loading) { Text("Importar") }
+                    TextButton(onClick = onImport, enabled = !loading) { Text("Importar") }
+                    TextButton(onClick = { if (searching) closeSearch() else searching = true }) {
+                        Text(if (searching) "Fechar" else "Buscar")
+                    }
                 },
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when {
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
 
-                openPlaylist != null -> SongList(library.songsOf(openPlaylist), "Setlist vazia.", onOpenSong)
-
-                library.songs.isEmpty() && library.playlists.isEmpty() -> Column(
-                    Modifier.fillMaxSize().padding(32.dp),
-                    Arrangement.Center,
-                    Alignment.CenterHorizontally,
-                ) {
-                    Text("No app atual, use \"Exportar JSON\" e importe o arquivo aqui.")
-                    Button(onClick = onImport, Modifier.padding(top = 16.dp)) { Text("Importar backup") }
+                searching -> {
+                    TextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        placeholder = { Text("Buscar música ou artista") },
+                        singleLine = true,
+                        shape = CircleShape,
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                    )
+                    val term = searchable(query.trim())
+                    val results = sorted.filter { term in searchable("${it.title} ${it.artist}") }
+                    Page { songRows(results, "Nenhuma música encontrada.", onOpenSong) }
                 }
 
                 else -> {
-                    TabRow(selectedTabIndex = tab) {
-                        Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Músicas") })
-                        Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Setlists") })
-                    }
-                    if (tab == 0) {
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            placeholder = { Text("Buscar música ou artista") },
-                            singleLine = true,
-                            shape = CircleShape,
-                            colors = TextFieldDefaults.colors(
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                            ),
-                        )
-                        val songs = remember(library, query) {
-                            val term = searchable(query.trim())
-                            library.songs
-                                .filter { term in searchable("${it.title} ${it.artist}") }
-                                .sortedBy { searchable(it.title) }
+                    LazyRow(
+                        state = pills,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        itemsIndexed(PILLS) { index, label ->
+                            FilterChip(
+                                selected = pager.targetPage == index,
+                                onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                                label = { Text(label) },
+                                shape = CircleShape,
+                            )
                         }
-                        SongList(songs, "Nenhuma música encontrada.", onOpenSong)
-                    } else {
-                        PlaylistList(library, onOpenPlaylist)
+                    }
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                        Page {
+                            val playlists = library.playlists
+                            when (page) {
+                                0, 1 -> {
+                                    header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist)
+                                    if (playlists.isEmpty()) empty("Nenhum setlist ainda.")
+                                    items(playlists, key = { "pl:${it.id}" }) { playlist ->
+                                        PlaylistCard(
+                                            playlist,
+                                            library.songsOf(playlist).size,
+                                            onOpen = { onOpenPlaylist(playlist) },
+                                            onPlay = { onPlayPlaylist(playlist) },
+                                        )
+                                    }
+                                    if (page == 0) {
+                                        val recents = library.songsByIds(library.recents)
+                                        if (recents.isNotEmpty()) {
+                                            header("Últimas tocadas", recents.size)
+                                            songRows(recents, "", onOpenSong)
+                                        } else if (library.songs.isEmpty()) {
+                                            item { Welcome(onImport) }
+                                        }
+                                    }
+                                }
+                                2 -> {
+                                    header("Todas as músicas", sorted.size, "+ Nova", onNewSong)
+                                    songRows(sorted, "Nenhuma música ainda.", onOpenSong)
+                                }
+                                3 -> {
+                                    val favorites = library.songsByIds(library.favorites)
+                                    header("Favoritas", favorites.size)
+                                    songRows(favorites, "Toque em ☆ numa cifra para favoritar.", onOpenSong)
+                                }
+                                else -> groups(PILLS[page], sorted, expanded, { expanded = it }, onOpenSong)
+                            }
+                        }
                     }
                 }
             }
@@ -136,34 +183,96 @@ fun HomeScreen(
     }
 }
 
-@Composable
-private fun SongList(songs: List<Song>, emptyText: String, onOpen: (Song) -> Unit) {
-    if (songs.isEmpty()) {
-        Text(emptyText, Modifier.padding(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize()) {
-        // Setlists podem repetir músicas, por isso não usamos o id como chave
-        items(songs) { song ->
-            ListItem(
-                headlineContent = { Text(song.title) },
-                supportingContent = { Text(song.artist) },
-                trailingContent = { Text(song.key) },
-                modifier = Modifier.clickable { onOpen(song) },
-            )
+private fun LazyListScope.groups(
+    pill: String,
+    songs: List<Song>,
+    expanded: List<String>,
+    onExpand: (List<String>) -> Unit,
+    onOpen: (Song) -> Unit,
+) {
+    val groups = songs.groupBy { song ->
+        when (pill) {
+            "Estilo" -> song.style.ifBlank { "Outros" }
+            "Afinação" -> tuningLabel(song.tuning)
+            "Tom" -> song.key.ifBlank { "Sem tom" }
+            else -> song.artist.ifBlank { "Sem artista" }
         }
+    }.toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
+
+    header(pill, groups.size)
+    if (groups.isEmpty()) empty("Nenhuma música ainda.")
+    groups.forEach { (name, members) ->
+        val id = "$pill:$name"
+        val open = id in expanded
+        item(key = id) {
+            Card(
+                onClick = { onExpand(if (open) expanded - id else expanded + id) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                ListItem(
+                    headlineContent = { Text(name, fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text(songCount(members.size)) },
+                    trailingContent = { Text(if (open) "▲" else "▼") },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+        if (open) songRows(members, "", onOpen)
     }
 }
 
 @Composable
-private fun PlaylistList(library: Library, onOpen: (Playlist) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(library.playlists, key = { it.id }) { playlist ->
-            ListItem(
-                headlineContent = { Text(playlist.name) },
-                supportingContent = { Text("${library.songsOf(playlist).size} músicas") },
-                modifier = Modifier.clickable { onOpen(playlist) },
-            )
+private fun Welcome(onImport: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Traga seu repertório com o \"Exportar JSON\" do app atual.")
+        Button(onClick = onImport, Modifier.padding(top = 16.dp)) { Text("Importar backup") }
+    }
+}
+
+@Composable
+private fun Page(content: LazyListScope.() -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), content = content)
+}
+
+private fun LazyListScope.header(title: String, count: Int, action: String? = null, onAction: () -> Unit = {}) {
+    item(key = "header:$title") {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("$title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (action != null) TextButton(onClick = onAction) { Text(action) }
         }
+    }
+}
+
+private fun LazyListScope.empty(text: String) {
+    item { Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+private fun LazyListScope.songRows(songs: List<Song>, emptyText: String, onOpen: (Song) -> Unit) {
+    if (songs.isEmpty()) empty(emptyText)
+    items(songs) { song -> SongRow(song) { onOpen(song) } }
+}
+
+@Composable
+internal fun SongRow(song: Song, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(song.title) },
+        supportingContent = { Text(song.artist) },
+        trailingContent = { Text(song.key, fontWeight = FontWeight.Bold) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@Composable
+private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onPlay: () -> Unit) {
+    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        ListItem(
+            headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold) },
+            supportingContent = { Text(songCount(count)) },
+            trailingContent = { if (count > 0) TextButton(onClick = onPlay) { Text("▶") } },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
     }
 }

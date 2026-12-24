@@ -2,16 +2,17 @@ package com.onrender.cifras_app2.twa.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
@@ -47,15 +50,23 @@ private fun highlightChords(content: String): AnnotatedString = buildAnnotatedSt
         if (Chords.isChordLine(line)) {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(line) }
         } else {
-            withStyle(SpanStyle(color = androidx.compose.ui.graphics.Color(0xFFC9C9D1))) { append(line) }
+            withStyle(SpanStyle(color = Color(0xFFC9C9D1))) { append(line) }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderScreen(song: Song, onBack: () -> Unit) {
-    var semitones by rememberSaveable(song.id) { mutableIntStateOf(0) }
+fun ReaderScreen(
+    song: Song,
+    favorite: Boolean,
+    next: Song?,
+    onNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onEdit: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var semitones by rememberSaveable { mutableIntStateOf(0) }
     var fontSize by rememberSaveable { mutableIntStateOf(15) }
     var speed by rememberSaveable { mutableIntStateOf(3) }
     var playing by remember { mutableStateOf(false) }
@@ -90,13 +101,13 @@ fun ReaderScreen(song: Song, onBack: () -> Unit) {
                 title = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Voltar") } },
                 actions = {
-                    TextButton(onClick = { fontSize = (fontSize - 1).coerceAtLeast(10) }) { Text("A−") }
-                    TextButton(onClick = { fontSize = (fontSize + 1).coerceAtMost(30) }) { Text("A+") }
+                    TextButton(onClick = onToggleFavorite) { Text(if (favorite) "★" else "☆", fontSize = 22.sp) }
+                    TextButton(onClick = onEdit) { Text("Editar") }
                 },
             )
         },
         bottomBar = {
-            BottomAppBar(Modifier.navigationBarsPadding()) {
+            BottomAppBar {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                     TextButton(onClick = { semitones = (semitones - 1) % 12 }) { Text("Tom −") }
                     TextButton(onClick = { semitones = (semitones + 1) % 12 }) { Text("Tom +") }
@@ -106,23 +117,33 @@ fun ReaderScreen(song: Song, onBack: () -> Unit) {
             }
         },
     ) { padding ->
-        androidx.compose.foundation.layout.Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(16.dp),
-        ) {
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(16.dp)) {
             val info = listOfNotNull(
                 song.artist.ifBlank { null },
                 song.key.ifBlank { null }?.let { "Tom: ${Chords.transposeKey(it, semitones)}" },
                 if (song.capo > 0) "Capo: ${song.capo}" else null,
+                if (song.bpm > 0) "BPM: ${song.bpm}" else null,
+                if (song.tuning.isNotEmpty()) tuningLabel(song.tuning) else null,
             ).joinToString("  •  ")
             Text(info, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (song.notes.isNotBlank()) Text(song.notes, Modifier.padding(top = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { fontSize = (fontSize - 1).coerceAtLeast(10) }) { Text("A−") }
+                TextButton(onClick = { fontSize = (fontSize + 1).coerceAtMost(30) }) { Text("A+") }
+            }
             Text(
                 text = text,
-                modifier = Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState()),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
                 fontFamily = FontFamily.Monospace,
                 fontSize = fontSize.sp,
                 lineHeight = (fontSize * 1.5f).sp,
                 softWrap = false,
             )
+            if (next != null) {
+                OutlinedButton(onClick = onNext, Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                    Text("Próxima: ${next.title}")
+                }
+            }
         }
     }
 }

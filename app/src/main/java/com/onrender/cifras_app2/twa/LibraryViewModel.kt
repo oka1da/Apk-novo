@@ -37,24 +37,35 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun importBackup(uri: Uri) {
+    /** Aplica a mudança sobre o que está salvo; [onSaved] só roda se a gravação funcionar. */
+    fun update(successMessage: String? = null, onSaved: () -> Unit = {}, change: (Library) -> Library) {
         viewModelScope.launch {
             mutex.withLock {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        val text = getApplication<Application>().contentResolver.openInputStream(uri)!!
-                            .bufferedReader().use { it.readText() }
-                        val backup = Library.fromJson(text)
-                        // Relê o disco para nunca sobrescrever um arquivo que não foi carregado
-                        read().merge(backup).also(::write) to backup
+                // Relê o disco para nunca sobrescrever um arquivo que não foi carregado
+                runCatching { withContext(Dispatchers.IO) { change(read()).also(::write) } }
+                    .onSuccess {
+                        library = it
+                        if (successMessage != null) message = successMessage
+                        onSaved()
                     }
-                }.onSuccess { (merged, backup) ->
-                    library = merged
-                    message = "${backup.songs.size} músicas e ${backup.playlists.size} setlists importadas."
-                }.onFailure {
-                    message = "Não foi possível importar este arquivo."
-                }
+                    .onFailure { message = "Não foi possível salvar." }
             }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            val backup = runCatching {
+                withContext(Dispatchers.IO) {
+                    val text = getApplication<Application>().contentResolver.openInputStream(uri)!!
+                        .bufferedReader().use { it.readText() }
+                    Library.fromJson(text)
+                }
+            }.getOrElse {
+                message = "Não foi possível importar este arquivo."
+                return@launch
+            }
+            update("${backup.songs.size} músicas e ${backup.playlists.size} setlists importadas.") { it.merge(backup) }
         }
     }
 
