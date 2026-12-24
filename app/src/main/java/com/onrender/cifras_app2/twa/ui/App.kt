@@ -12,6 +12,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,9 @@ import java.util.UUID
 
 private fun newId(prefix: String) = "$prefix-${UUID.randomUUID()}"
 
+private const val QUICK_QUEUE = "quick-queue"
+private val DOCK_HEIGHT = 86.dp
+
 @Composable
 fun CifraMasterApp(viewModel: LibraryViewModel) {
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -45,6 +49,13 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
     var editSongId by rememberSaveable { mutableStateOf<String?>(null) }
     var editPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     var dockTab by rememberSaveable { mutableStateOf(DockTab.Home) }
+    // Pílula que está recebendo itens, com o conteúdo anterior para o "Cancelar"
+    var pickingTabId by rememberSaveable { mutableStateOf<String?>(null) }
+    var previousSongs by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var previousPlaylists by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var focusTabId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Músicas de partida do setlist criado a partir da fila rápida
+    var draftSongs by rememberSaveable { mutableStateOf(listOf<String>()) }
     val importer =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let(viewModel::importBackup)
@@ -75,10 +86,26 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
 
     val library = viewModel.library
     val queue =
-        library.playlists
-            .firstOrNull { it.id == queueId }
-            ?.let(library::songsOf)
-            .orEmpty()
+        if (queueId == QUICK_QUEUE) {
+            library.songsByIds(library.quickQueue)
+        } else {
+            library.playlists
+                .firstOrNull { it.id == queueId }
+                ?.let(library::songsOf)
+                .orEmpty()
+        }
+
+    fun newPlaylist(songs: List<String> = emptyList()) {
+        draftSongs = songs
+        editPlaylistId = newId("pl")
+    }
+
+    fun addToTab(id: String) {
+        val tab = viewModel.library.customTabs.firstOrNull { it.id == id }
+        previousSongs = tab?.songIds.orEmpty()
+        previousPlaylists = tab?.playlistIds.orEmpty()
+        pickingTabId = id
+    }
 
     fun open(
         song: Song,
@@ -95,7 +122,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
         scope.launch { drawer.close() }
         when (action) {
             DrawerAction.NewSong -> editSongId = newId("song")
-            DrawerAction.NewPlaylist -> editPlaylistId = newId("pl")
+            DrawerAction.NewPlaylist -> newPlaylist()
             DrawerAction.Import -> if (!viewModel.loading) importBackup()
             DrawerAction.Export -> if (!viewModel.loading) exporter.launch("ciframaster-backup.json")
             DrawerAction.Share -> shareApp(context)
@@ -115,6 +142,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
             val editingPlaylist = editPlaylistId
             val song = library.song(songId)
             val openPlaylist = library.playlists.firstOrNull { it.id == playlistId }
+            val pickingTab = library.customTabs.firstOrNull { it.id == pickingTabId }
 
             when {
                 editingSong != null -> {
@@ -141,6 +169,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
                         PlaylistEditorScreen(
                             playlist = library.playlists.firstOrNull { it.id == editingPlaylist },
                             library = library,
+                            draft = draftSongs,
                             onClose = { editPlaylistId = null },
                             onSave = { name, ids ->
                                 viewModel.update("Setlist salvo.", onSaved = { editPlaylistId = null }) {
@@ -172,6 +201,40 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
                     }
                 }
 
+                pickingTab != null -> {
+                    val id = pickingTab.id
+                    fun change(songs: (List<String>) -> List<String>, lists: (List<String>) -> List<String>) {
+                        viewModel.update { current ->
+                            val tab = current.customTabs.firstOrNull { it.id == id } ?: return@update current
+                            current.setTabContent(id, songs(tab.songIds), lists(tab.playlistIds))
+                        }
+                    }
+                    fun done() {
+                        focusTabId = id
+                        pickingTabId = null
+                    }
+                    key(id) {
+                        SongPicker(
+                            title = "Adicionar em ${pickingTab.name}",
+                            library = library,
+                            selected = pickingTab.songIds,
+                            onAdd = { ids -> change({ (it + ids).distinct() }, { it }) },
+                            onRemove = { songId -> change({ it - songId }, { it }) },
+                            onBack = ::done,
+                            confirmLabel = "Concluir",
+                            onConfirm = ::done,
+                            cancelLabel = "Cancelar",
+                            onCancel = {
+                                change({ previousSongs }, { previousPlaylists })
+                                done()
+                            },
+                            selectedPlaylists = pickingTab.playlistIds,
+                            onAddPlaylist = { list -> change({ it }, { (it + list).distinct() }) },
+                            onRemovePlaylist = { list -> change({ it }, { it - list }) },
+                        )
+                    }
+                }
+
                 openPlaylist != null -> {
                     BackHandler { playlistId = null }
                     PlaylistScreen(
@@ -195,12 +258,43 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
                                     library.songsOf(playlist).firstOrNull()?.let { open(it, playlist.id) }
                                 },
                                 onNewSong = { editSongId = newId("song") },
-                                onNewPlaylist = { editPlaylistId = newId("pl") },
+                                onNewPlaylist = { newPlaylist() },
                                 onImport = ::importBackup,
                                 searching = searching,
                                 onSearchingChange = { searching = it },
                                 onOpenMenu = { scope.launch { drawer.open() } },
+                                onCreateTab = { name ->
+                                    val id = newId("tab")
+                                    viewModel.update(onSaved = { addToTab(id) }) {
+                                        it.saveTab(id, name, System.currentTimeMillis())
+                                    }
+                                },
+                                onRenameTab = { id, name ->
+                                    viewModel.update { it.saveTab(id, name, System.currentTimeMillis()) }
+                                },
+                                onDeleteTab = { id -> viewModel.update("Pílula excluída.") { it.deleteTab(id) } },
+                                onAddToTab = ::addToTab,
+                                focusTabId = focusTabId,
+                                onTabFocused = { focusTabId = null },
                             )
+                        }
+                    } else if (dockTab == DockTab.Queue) {
+                        // O dock continua visível abaixo do menu, como no app antigo
+                        Surface(Modifier.fillMaxSize()) {
+                            screens.SaveableStateProvider("queue") {
+                                Box(Modifier.navigationBarsPadding().padding(bottom = DOCK_HEIGHT)) {
+                                    QueueScreen(
+                                        library = library,
+                                        onChange = { change -> viewModel.update(change = change) },
+                                        onPlay = { index ->
+                                            library.songsByIds(library.quickQueue).getOrNull(index)
+                                                ?.let { open(it, QUICK_QUEUE, index) }
+                                        },
+                                        onCreatePlaylist = ::newPlaylist,
+                                        onBack = { dockTab = DockTab.Home },
+                                    )
+                                }
+                            }
                         }
                     } else {
                         BackHandler { dockTab = DockTab.Home }

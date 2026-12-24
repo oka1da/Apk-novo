@@ -78,6 +78,28 @@ class DataTest {
     }
 
     @Test
+    fun pillsAndQuickQueueAreSavedAndForgetDeletedItems() {
+        val backup = Library.fromJson(
+            """{"songs":[{"id":"1"},{"id":"2"}],"playlists":[{"id":"p","songIds":["1"]}],
+               "prefs":{"customTabs":[{"id":"t","name":"Bar","songIds":["1","2"],"playlistIds":["p"]}]}}""",
+        )
+
+        val saved = Library.fromJson(
+            backup.enqueue(listOf("1", "2", "1")).moveInQueue("2", -1).toJson(),
+        )
+        assertEquals(listOf("2", "1"), saved.quickQueue)
+        assertEquals(backup.customTabs, saved.customTabs)
+
+        val cleaned = saved.deleteSong("1", 9).deletePlaylist("p", 9)
+        assertEquals(listOf("2"), cleaned.quickQueue)
+        assertEquals(listOf("2"), cleaned.customTabs.single().songIds)
+        assertTrue(cleaned.customTabs.single().playlistIds.isEmpty())
+
+        val renamed = saved.saveTab("t", "Acústico", 10)
+        assertEquals("Acústico", renamed.merge(backup).customTabs.single().name)
+    }
+
+    @Test
     fun rejectsJsonThatIsNotABackup() {
         assertThrows(IllegalArgumentException::class.java) { Library.fromJson("""{"name":"x"}""") }
     }

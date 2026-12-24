@@ -57,6 +57,15 @@ data class Playlist(val json: JSONObject) {
     val updatedAt: Long = json.optLong("updatedAt")
 }
 
+/** Pílula criada pelo usuário na tela inicial, com músicas e setlists escolhidos. */
+data class CustomTab(
+    val id: String,
+    val name: String,
+    val songIds: List<String> = emptyList(),
+    val playlistIds: List<String> = emptyList(),
+    val createdAt: Long = 0,
+)
+
 data class Library(
     val songs: List<Song> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -65,7 +74,32 @@ data class Library(
     // Registro de exclusões, no formato usado pela sincronização do app antigo
     val deletedSongs: Map<String, Long> = emptyMap(),
     val deletedPlaylists: Map<String, Long> = emptyMap(),
+    val customTabs: List<CustomTab> = emptyList(),
+    val quickQueue: List<String> = emptyList(),
 ) {
+
+    /** Cria a pílula ou renomeia a que já usa o [id]. */
+    fun saveTab(id: String, name: String, now: Long): Library {
+        val tab = customTabs.firstOrNull { it.id == id } ?: CustomTab(id, "", createdAt = now)
+        return copy(customTabs = customTabs.upsert(tab.copy(name = name.trim().take(MAX_TAB_NAME))) { it.id })
+    }
+
+    fun setTabContent(id: String, songIds: List<String>, playlistIds: List<String>): Library = copy(
+        customTabs = customTabs.map { if (it.id == id) it.copy(songIds = songIds, playlistIds = playlistIds) else it },
+    )
+
+    fun deleteTab(id: String): Library = copy(customTabs = customTabs.filterNot { it.id == id })
+
+    fun enqueue(ids: List<String>): Library = copy(quickQueue = (quickQueue + ids).distinct())
+
+    fun dequeue(id: String): Library = copy(quickQueue = quickQueue - id)
+
+    fun moveInQueue(id: String, offset: Int): Library {
+        val from = quickQueue.indexOf(id)
+        val to = from + offset
+        if (from < 0 || to !in quickQueue.indices) return this
+        return copy(quickQueue = quickQueue.toMutableList().apply { add(to, removeAt(from)) })
+    }
 
     fun song(id: String?): Song? = songs.firstOrNull { it.id == id }
 
@@ -111,6 +145,8 @@ data class Library(
         favorites = favorites - id,
         recents = recents - id,
         deletedSongs = deletedSongs + (id to now),
+        customTabs = customTabs.map { it.copy(songIds = it.songIds - id) },
+        quickQueue = quickQueue - id,
     )
 
     fun savePlaylist(id: String, name: String, songIds: List<String>, now: Long): Library {
@@ -124,6 +160,7 @@ data class Library(
     fun deletePlaylist(id: String, now: Long): Library = copy(
         playlists = playlists.filterNot { it.id == id },
         deletedPlaylists = deletedPlaylists + (id to now),
+        customTabs = customTabs.map { it.copy(playlistIds = it.playlistIds - id) },
     )
 
     fun toggleFavorite(id: String): Library =
@@ -143,6 +180,9 @@ data class Library(
             recents = (recents + other.recents).distinct().take(MAX_RECENTS),
             deletedSongs = (deletedSongs + other.deletedSongs) - mergedSongs.map { it.id }.toSet(),
             deletedPlaylists = (deletedPlaylists + other.deletedPlaylists) - mergedPlaylists.map { it.id }.toSet(),
+            // Uma pílula já existente fica como está no aparelho
+            customTabs = (customTabs + other.customTabs).distinctBy { it.id },
+            quickQueue = quickQueue.ifEmpty { other.quickQueue },
         )
     }
 
@@ -153,10 +193,26 @@ data class Library(
         .put("favorites", JSONObject().put("songIds", JSONArray(favorites)))
         .put("recents", JSONArray(recents))
         .put("deleted", JSONObject().put("songs", JSONObject(deletedSongs)).put("playlists", JSONObject(deletedPlaylists)))
+        .put(
+            "customTabs",
+            JSONArray(
+                customTabs.map {
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("name", it.name)
+                        .put("songIds", JSONArray(it.songIds))
+                        .put("playlistIds", JSONArray(it.playlistIds))
+                        .put("createdAt", it.createdAt)
+                },
+            ),
+        )
+        .put("quickQueue", JSONArray(quickQueue))
         .toString()
 
     companion object {
         private const val MAX_RECENTS = 10
+        const val MAX_TABS = 20
+        const val MAX_TAB_NAME = 32
 
         /** Aceita o "Exportar JSON" e o arquivo de sincronização do Google Drive. */
         fun fromJson(text: String): Library {
@@ -172,6 +228,20 @@ data class Library(
                 recents = root.optJSONArray("recents").strings(),
                 deletedSongs = deleted?.optJSONObject("songs").timestamps(),
                 deletedPlaylists = deleted?.optJSONObject("playlists").timestamps(),
+                // Como as favoritas, as pílulas do arquivo do Drive ficam em "prefs"
+                customTabs = (if (root.has("customTabs")) root else root.optJSONObject("prefs"))
+                    ?.objects("customTabs").orEmpty()
+                    .map {
+                        CustomTab(
+                            id = it.text("id"),
+                            name = it.text("name"),
+                            songIds = it.optJSONArray("songIds").strings(),
+                            playlistIds = it.optJSONArray("playlistIds").strings(),
+                            createdAt = it.optLong("createdAt"),
+                        )
+                    }
+                    .filter { it.id.isNotEmpty() && it.name.isNotBlank() },
+                quickQueue = root.optJSONArray("quickQueue").strings(),
             )
         }
 

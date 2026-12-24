@@ -34,6 +34,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -71,6 +76,13 @@ internal fun searchable(text: String) =
 
 internal fun songCount(count: Int) = if (count == 1) "1 música" else "$count músicas"
 
+internal fun groupLabel(pill: String, song: Song) = when (pill) {
+    "Estilo" -> song.style.ifBlank { "Outros" }
+    "Afinação" -> tuningLabel(song.tuning)
+    "Tom" -> song.key.ifBlank { "Sem tom" }
+    else -> song.artist.ifBlank { "Sem artista" }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -85,12 +97,22 @@ fun HomeScreen(
     searching: Boolean,
     onSearchingChange: (Boolean) -> Unit,
     onOpenMenu: () -> Unit,
+    onCreateTab: (String) -> Unit,
+    onRenameTab: (String, String) -> Unit,
+    onDeleteTab: (String) -> Unit,
+    onAddToTab: (String) -> Unit,
+    focusTabId: String?,
+    onTabFocused: () -> Unit,
 ) {
+    // "" = criando uma pílula; um id = renomeando
+    var naming by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    val tabs = library.customTabs
     var query by rememberSaveable { mutableStateOf("") }
     // Cada aba guarda a própria pesquisa
     var tabQueries by rememberSaveable { mutableStateOf(mapOf<Int, String>()) }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val pager = rememberPagerState { PILLS.size }
+    val pager = rememberPagerState { PILLS.size + library.customTabs.size }
     val pills = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val sorted = remember(library.songs) { library.songs.sortedBy { searchable(it.title) } }
@@ -121,6 +143,13 @@ fun HomeScreen(
         focus.clearFocus()
         pills.animateScrollToItem((pager.targetPage - 1).coerceAtLeast(0))
     }
+    LaunchedEffect(focusTabId, tabs) {
+        val index = tabs.indexOfFirst { it.id == focusTabId }
+        if (index >= 0) {
+            onTabFocused()
+            pager.scrollToPage(PILLS.size + index)
+        }
+    }
     Scaffold(
         topBar = {
             if (searching) {
@@ -142,7 +171,7 @@ fun HomeScreen(
                 }
             } else {
                 // Na tela inicial o nome fica ao lado do menu; nas demais abas vira a pesquisa da aba
-                val home = PILLS[tab] == "Início" || PILLS[tab] == "Todas"
+                val home = PILLS.getOrNull(tab).let { it == "Início" || it == "Todas" }
                 TopAppBar(
                     navigationIcon = {
                         IconButton(onClick = onOpenMenu) { Icon(AppIcons.Menu, contentDescription = "Abrir menu") }
@@ -223,13 +252,23 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        itemsIndexed(PILLS) { index, label ->
+                        itemsIndexed(PILLS + tabs.map { it.name }) { index, label ->
                             FilterChip(
                                 selected = pager.targetPage == index,
                                 onClick = { scope.launch { pager.animateScrollToPage(index) } },
                                 label = { Text(label) },
                                 shape = CircleShape,
                             )
+                        }
+                        if (tabs.size < Library.MAX_TABS) {
+                            item {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { naming = "" },
+                                    label = { Icon(AppIcons.Plus, contentDescription = "Nova pílula", Modifier.size(18.dp)) },
+                                    shape = CircleShape,
+                                )
+                            }
                         }
                     }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
@@ -285,7 +324,35 @@ fun HomeScreen(
                                         onOpenSong,
                                     )
                                 }
-                                else -> groups(PILLS[page], sorted, term, expanded, { expanded = it }, onOpenSong)
+                                in PILLS.indices -> groups(PILLS[page], sorted, term, expanded, { expanded = it }, onOpenSong)
+                                else -> {
+                                    val pill = tabs.getOrNull(page - PILLS.size) ?: return@Page
+                                    val songs = library.songsByIds(pill.songIds)
+                                    val lists = library.playlists.filter { it.id in pill.playlistIds }
+                                    header(pill.name, songs.size + lists.size, "+ Adicionar") { onAddToTab(pill.id) }
+                                    item(key = "actions:${pill.id}") {
+                                        Row(Modifier.padding(horizontal = 4.dp)) {
+                                            TextButton(onClick = { naming = pill.id }) { Text("Renomear") }
+                                            TextButton(onClick = { deleting = pill.id }) { Text("Excluir pílula") }
+                                        }
+                                    }
+                                    val foundLists = lists.filter { term in searchable(it.name) }
+                                    val foundSongs = songs.filter(::matches)
+                                    if (foundLists.isEmpty() && foundSongs.isEmpty()) {
+                                        empty(if (term.isEmpty()) "Pílula vazia. Toque em + Adicionar." else noMatch)
+                                    }
+                                    items(foundLists, key = { "pl:${it.id}" }) { playlist ->
+                                        PlaylistCard(
+                                            playlist,
+                                            library.songsOf(playlist).size,
+                                            onOpen = { onOpenPlaylist(playlist) },
+                                            onPlay = { onPlayPlaylist(playlist) },
+                                        )
+                                    }
+                                    items(foundSongs, key = { "song:${it.id}" }) { song ->
+                                        SongCard(song) { onOpenSong(song) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -293,6 +360,56 @@ fun HomeScreen(
             }
         }
     }
+
+    naming?.let { id ->
+        NameDialog(
+            title = if (id.isEmpty()) "Nova pílula" else "Renomear pílula",
+            initial = tabs.firstOrNull { it.id == id }?.name.orEmpty(),
+            onConfirm = {
+                naming = null
+                if (id.isEmpty()) onCreateTab(it) else onRenameTab(id, it)
+            },
+            onDismiss = { naming = null },
+        )
+    }
+    deleting?.let { id ->
+        ConfirmDialog(
+            "Excluir pílula",
+            "As músicas e os setlists continuam na biblioteca.",
+            "Excluir",
+            onConfirm = {
+                deleting = null
+                // As pesquisas são guardadas por posição, que muda ao excluir
+                tabQueries = tabQueries.filterKeys { it < PILLS.size }
+                scope.launch {
+                    pager.scrollToPage(0)
+                    onDeleteTab(id)
+                }
+            },
+            onDismiss = { deleting = null },
+        )
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(Library.MAX_TAB_NAME) },
+                label = { Text("Nome da pílula") },
+                placeholder = { Text("Ex: Barzinho, Acústico, Igreja...") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 private fun LazyListScope.groups(
@@ -303,15 +420,9 @@ private fun LazyListScope.groups(
     onExpand: (List<String>) -> Unit,
     onOpen: (Song) -> Unit,
 ) {
-    fun label(song: Song) = when (pill) {
-        "Estilo" -> song.style.ifBlank { "Outros" }
-        "Afinação" -> tuningLabel(song.tuning)
-        "Tom" -> song.key.ifBlank { "Sem tom" }
-        else -> song.artist.ifBlank { "Sem artista" }
-    }
     val groups = songs
-        .filter { term in searchable("${it.title} ${it.artist} ${label(it)}") }
-        .groupBy(::label)
+        .filter { term in searchable("${it.title} ${it.artist} ${groupLabel(pill, it)}") }
+        .groupBy { groupLabel(pill, it) }
         .toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
 
     header(pill, groups.size)
