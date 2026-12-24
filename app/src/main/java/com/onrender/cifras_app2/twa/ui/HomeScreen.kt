@@ -281,7 +281,7 @@ private fun Welcome(onImport: () -> Unit) {
 
 @Composable
 private fun Page(content: LazyListScope.() -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), content = content)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 104.dp), content = content) // espaço do dock
 }
 
 private fun LazyListScope.header(title: String, count: Int, action: String? = null, onAction: () -> Unit = {}) {

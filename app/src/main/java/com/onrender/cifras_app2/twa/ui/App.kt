@@ -38,6 +38,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
     var playlistId by rememberSaveable { mutableStateOf<String?>(null) }
     var editSongId by rememberSaveable { mutableStateOf<String?>(null) }
     var editPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var dockTab by rememberSaveable { mutableStateOf(DockTab.Home) }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importBackup)
     }
@@ -130,25 +131,37 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
                 )
             }
 
-            else -> screens.SaveableStateProvider("home") {
-                HomeScreen(
-                    library = library,
-                    loading = viewModel.loading,
-                    onOpenSong = { open(it) },
-                    onOpenPlaylist = { playlistId = it.id },
-                    onPlayPlaylist = { playlist ->
-                        library.songsOf(playlist).firstOrNull()?.let { open(it, playlist.id) }
-                    },
-                    onNewSong = { editSongId = newId("song") },
-                    onNewPlaylist = { editPlaylistId = newId("pl") },
-                    // Alguns gerenciadores de arquivos não marcam .json como application/json
-                    onImport = { importer.launch(arrayOf("*/*")) },
+            else -> {
+                if (dockTab == DockTab.Home) {
+                    screens.SaveableStateProvider("home") {
+                        HomeScreen(
+                            library = library,
+                            loading = viewModel.loading,
+                            onOpenSong = { open(it) },
+                            onOpenPlaylist = { playlistId = it.id },
+                            onPlayPlaylist = { playlist ->
+                                library.songsOf(playlist).firstOrNull()?.let { open(it, playlist.id) }
+                            },
+                            onNewSong = { editSongId = newId("song") },
+                            onNewPlaylist = { editPlaylistId = newId("pl") },
+                            // Alguns gerenciadores de arquivos não marcam .json como application/json
+                            onImport = { importer.launch(arrayOf("*/*")) },
+                        )
+                    }
+                } else {
+                    BackHandler { dockTab = DockTab.Home }
+                    ComingSoonScreen(dockTab)
+                }
+                FloatingDock(
+                    selected = dockTab,
+                    onSelect = { dockTab = it },
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                 )
             }
         }
         SnackbarHost(
             snackbar,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 80.dp),
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 96.dp),
         )
     }
 }

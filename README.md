@@ -27,6 +27,8 @@ Para o CI assinar sempre com a mesma chave (permitindo atualizar sem desinstalar
 - [x] Leitor com transposição, fonte e rolagem automática
 - [x] Criar e editar músicas e setlists
 - [x] Tela inicial com navegação por pílulas, favoritas e últimas tocadas
+- [x] Dock flutuante (Fila rápida, Afinador e Metrônomo ainda como "Em breve")
+- [ ] Fila rápida
 - [ ] Exportar backup e importar TXT/PDF
 - [ ] Login Google e sincronização com o Drive
 - [ ] Busca online
