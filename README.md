@@ -4,7 +4,7 @@ Versão nativa (Kotlin + Jetpack Compose) do [CifraMaster](https://github.com/ok
 
 ## Baixar o APK
 
-Em **Actions → Build debug APK**, abra a execução mais recente e baixe o artefato `CifraMaster-debug`.
+O build é manual: em **Actions → Build debug APK**, clique em **Run workflow** e, quando terminar, baixe o artefato `CifraMaster-debug`.
 
 O APK de debug usa o ID `com.onrender.cifras_app2.twa.nativo`, então instala ao lado do app atual. Para levar seu repertório, use **Exportar JSON** no app atual e **Importar** no novo.
 
