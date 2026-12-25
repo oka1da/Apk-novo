@@ -36,6 +36,9 @@ internal object AppIcons {
     val GridView = lineIcon("M4 4h6.5v6.5H4ZM13.5 4H20v6.5h-6.5ZM4 13.5h6.5V20H4ZM13.5 13.5H20V20h-6.5Z")
     val ListView = lineIcon("M8 6h12M8 12h12M8 18h12M4 6h.5M4 12h.5M4 18h.5")
     val Edit = lineIcon("M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z")
+    val Undo = lineIcon("M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11")
+    val Redo = lineIcon("M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13")
+    val Eye = lineIcon(circle(12f, 12f, 3f) + "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z")
     val Pause = filledIcon("M7 5h3.5v14H7ZM13.5 5H17v14h-3.5Z")
     val Play = filledIcon("M8 5.14v13.72a.5.5 0 0 0 .76.43l11-6.86a.5.5 0 0 0 0-.86l-11-6.86a.5.5 0 0 0-.76.43Z")
 }

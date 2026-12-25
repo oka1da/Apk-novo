@@ -2,18 +2,27 @@ package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,26 +30,47 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oka1da.songsuite.data.Chords
@@ -51,6 +81,43 @@ private val KEYS = listOf(
     "C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B",
     "Cm", "C#m", "Dm", "D#m", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "A#m", "Bbm", "Bm",
 )
+
+private val SECTION_PRESETS = listOf(
+    "[Intro]",
+    "[Primeira Parte]",
+    "[Pré-Refrão]",
+    "[Refrão]",
+    "[Segunda Parte]",
+    "[Ponte]",
+    "[Solo]",
+    "[Final]",
+)
+
+private val SECTION_LINE = Regex("""^\s*\[[^\]]+]\s*$""")
+private val EDITOR_BLUE = Color(0xFF38BDF8)
+
+private class ChordEditorTransformation(private val lyricColor: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val highlighted = buildAnnotatedString {
+            val lines = text.text.split('\n')
+            lines.forEachIndexed { index, line ->
+                if (index > 0) append('\n')
+                when {
+                    SECTION_LINE.matches(line) -> {
+                        withStyle(SpanStyle(color = EDITOR_BLUE, fontWeight = FontWeight.Bold)) { append(line) }
+                    }
+                    Chords.isChordLine(line) -> {
+                        withStyle(SpanStyle(color = HIGHLIGHT_ORANGE, fontWeight = FontWeight.Bold)) { append(line) }
+                    }
+                    else -> {
+                        withStyle(SpanStyle(color = lyricColor)) { append(line) }
+                    }
+                }
+            }
+        }
+        return TransformedText(highlighted, OffsetMapping.Identity)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,81 +138,334 @@ fun SongEditorScreen(
     var duration by rememberSaveable { mutableStateOf(initial.duration) }
     var refUrl by rememberSaveable { mutableStateOf(initial.refUrl) }
     var content by rememberSaveable { mutableStateOf(initial.content) }
+    var selectionStart by rememberSaveable { mutableIntStateOf(0) }
+    var selectionEnd by rememberSaveable { mutableIntStateOf(0) }
+    var editorFontSize by rememberSaveable { mutableIntStateOf(15) }
+    var previewMode by rememberSaveable { mutableStateOf(false) }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    var showSectionMenu by remember { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
+    val undoStack = remember { mutableStateListOf<String>() }
+    val redoStack = remember { mutableStateListOf<String>() }
+
     val draft = SongDraft(title, artist, style, key, tuning, bpm, notes, duration, refUrl, content)
     val close = { if (draft == initial) onClose() else confirmDiscard = true }
-    BackHandler(onBack = close)
+    BackHandler {
+        when {
+            previewMode -> previewMode = false
+            showDetails -> showDetails = false
+            else -> close()
+        }
+    }
+
+    fun applyContentChange(next: String, cursor: Int? = null, recordUndo: Boolean = true) {
+        if (next == content) return
+        if (recordUndo) {
+            undoStack.add(content)
+            if (undoStack.size > 40) undoStack.removeAt(0)
+            redoStack.clear()
+        }
+        content = next
+        if (cursor != null) {
+            val safe = cursor.coerceIn(0, next.length)
+            selectionStart = safe
+            selectionEnd = safe
+        }
+    }
+
+    fun insertAtCursor(snippet: String) {
+        val start = selectionStart.coerceIn(0, content.length)
+        val end = selectionEnd.coerceIn(start, content.length)
+        val next = content.substring(0, start) + snippet + content.substring(end)
+        applyContentChange(next, start + snippet.length)
+    }
+
+    fun insertSection(tag: String) {
+        val start = selectionStart.coerceIn(0, content.length)
+        val prefix = if (start > 0 && content[start - 1] != '\n') "\n" else ""
+        val suffix = "\n"
+        insertAtCursor("$prefix$tag$suffix")
+    }
+
+    fun undo() {
+        val prev = undoStack.removeLastOrNull() ?: return
+        redoStack.add(content)
+        content = prev
+        val pos = prev.length.coerceAtMost(selectionStart)
+        selectionStart = pos
+        selectionEnd = pos
+    }
+
+    fun redo() {
+        val next = redoStack.removeLastOrNull() ?: return
+        undoStack.add(content)
+        content = next
+        val pos = next.length.coerceAtMost(selectionStart)
+        selectionStart = pos
+        selectionEnd = pos
+    }
 
     fun transpose(semitones: Int) {
-        content = Chords.transpose(content, semitones, key)
+        applyContentChange(Chords.transpose(content, semitones, key))
         key = Chords.transposeKey(key, semitones)
     }
 
+    val usedChords = remember(content) { Chords.extractChords(content, limit = 16) }
+    val lyricColor = MaterialTheme.colorScheme.onSurface
+    val visualTransformation = remember(lyricColor) { ChordEditorTransformation(lyricColor) }
+    val fieldValue = TextFieldValue(
+        text = content,
+        selection = TextRange(
+            selectionStart.coerceIn(0, content.length),
+            selectionEnd.coerceIn(0, content.length),
+        ),
+    )
+
     Scaffold(
-        modifier = Modifier.imePadding(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
             TopAppBar(
-                title = { Text(if (song == null) "Nova cifra" else "Editar cifra") },
-                navigationIcon = { TextButton(onClick = close) { Text("Voltar") } },
+                navigationIcon = {
+                    IconButton(onClick = close) { Icon(AppIcons.Back, contentDescription = "Voltar") }
+                },
+                title = {
+                    Column {
+                        Text(
+                            title.ifBlank { if (song == null) "Nova cifra" else "Editar cifra" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val sub = listOfNotNull(
+                            artist.ifBlank { null },
+                            "Tom: $key",
+                        ).joinToString(" · ")
+                        Text(
+                            sub,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
                 actions = {
-                    if (song != null) TextButton(onClick = { confirmDelete = true }) {
-                        Text("Excluir", color = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = { previewMode = !previewMode }) {
+                        Icon(
+                            AppIcons.Eye,
+                            contentDescription = if (previewMode) "Voltar ao editor" else "Visualizar cifra",
+                            tint = if (previewMode) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    TextButton(onClick = { showDetails = true }) { Text("Dados") }
+                    TextButton(
+                        onClick = { onSave(draft) },
+                        enabled = title.isNotBlank() && artist.isNotBlank(),
+                    ) {
+                        Text("Salvar", fontWeight = FontWeight.Bold)
                     }
                 },
             )
         },
         bottomBar = {
-            SaveBar("Salvar cifra", title.isNotBlank() && artist.isNotBlank(), close) { onSave(draft) }
+            if (!previewMode) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                        if (usedChords.isNotEmpty()) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(usedChords, key = { it }) { chord ->
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.clip(CircleShape).clickable { insertAtCursor("$chord ") },
+                                    ) {
+                                        Text(
+                                            chord,
+                                            color = HIGHLIGHT_ORANGE,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            HorizontalDivider()
+                        }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) {
+                                Icon(AppIcons.Undo, contentDescription = "Desfazer", modifier = Modifier.size(19.dp))
+                            }
+                            IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) {
+                                Icon(AppIcons.Redo, contentDescription = "Refazer", modifier = Modifier.size(19.dp))
+                            }
+                            TextButton(onClick = { transpose(-1) }) { Text("−½") }
+                            TextButton(onClick = { transpose(1) }) { Text("+½") }
+                            Box {
+                                TextButton(onClick = { showSectionMenu = true }) { Text("[Seção]") }
+                                DropdownMenu(expanded = showSectionMenu, onDismissRequest = { showSectionMenu = false }) {
+                                    SECTION_PRESETS.forEach { preset ->
+                                        DropdownMenuItem(
+                                            text = { Text(preset) },
+                                            onClick = {
+                                                showSectionMenu = false
+                                                insertSection(preset)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            TextButton(onClick = { insertAtCursor(" ") }) { Text("Espaço") }
+                            TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(11) }) { Text("A−") }
+                            TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(24) }) { Text("A+") }
+                        }
+                    }
+                }
+            }
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            Arrangement.spacedBy(8.dp),
-        ) {
-            Field("Música *", title, KeyboardCapitalization.Sentences) { title = it }
-            Field("Artista *", artist, KeyboardCapitalization.Words) { artist = it }
-            Field("Estilo / Pasta", style, KeyboardCapitalization.Words) { style = it }
-            Picker("Tom", key, KEYS, { it }) { key = it }
-            Picker("Afinação", tuning, TUNING_IDS, ::tuningLabel) { tuning = it }
-            Field("BPM (30 a 240)", bpm, type = KeyboardType.Number) { bpm = it.filter(Char::isDigit).take(3) }
-            Field("Nota rápida", notes, KeyboardCapitalization.Sentences) { notes = it.take(140) }
-            Field("Duração (ex.: 3:45)", duration) { duration = it.take(8) }
-            Field("Link de referência", refUrl, type = KeyboardType.Uri) { refUrl = it }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Transpor", Modifier.weight(1f))
-                OutlinedButton(onClick = { transpose(-1) }) { Text("−½") }
-                OutlinedButton(onClick = { transpose(1) }) { Text("+½") }
+        if (previewMode) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+            ) {
+                Text(
+                    buildAnnotatedString {
+                        content.split('\n').forEachIndexed { idx, line ->
+                            if (idx > 0) append('\n')
+                            when {
+                                SECTION_LINE.matches(line) -> withStyle(SpanStyle(color = EDITOR_BLUE, fontWeight = FontWeight.Bold)) { append(line) }
+                                Chords.isChordLine(line) -> withStyle(SpanStyle(color = HIGHLIGHT_ORANGE, fontWeight = FontWeight.Bold)) { append(line) }
+                                else -> withStyle(SpanStyle(color = lyricColor)) { append(line) }
+                            }
+                        }
+                    },
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = editorFontSize.sp,
+                    lineHeight = (editorFontSize * 1.5f).sp,
+                    softWrap = false,
+                )
             }
-
-            // Sem quebra de linha, para os acordes continuarem sobre as sílabas certas
+        } else {
+            // Tela cheia com margem lateral ampla (24.dp) para selecionar e editar acordes com precisão
             Box(
                 Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
                     .horizontalScroll(rememberScrollState())
-                    .padding(12.dp),
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
             ) {
                 BasicTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    modifier = Modifier.widthIn(min = 320.dp).heightIn(min = 240.dp),
+                    value = fieldValue,
+                    onValueChange = { updated ->
+                        selectionStart = updated.selection.start
+                        selectionEnd = updated.selection.end
+                        if (updated.text != content) {
+                            applyContentChange(updated.text)
+                        }
+                    },
+                    modifier = Modifier.widthIn(min = 340.dp).fillMaxWidth(),
                     textStyle = TextStyle(
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = lyricColor,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 15.sp,
+                        fontSize = editorFontSize.sp,
+                        lineHeight = (editorFontSize * 1.5f).sp,
                     ),
+                    visualTransformation = visualTransformation,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(HIGHLIGHT_ORANGE),
                     decorationBox = { field ->
                         if (content.isEmpty()) {
-                            Text("Cole ou digite a cifra aqui...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "Cole ou digite a cifra aqui...\nUse [Refrão], [Intro] para separar seções.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = editorFontSize.sp,
+                                lineHeight = (editorFontSize * 1.5f).sp,
+                            )
                         }
                         field()
                     },
                 )
+            }
+        }
+    }
+
+    if (showDetails) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showDetails = false },
+            sheetState = sheetState,
+            dragHandle = null,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            contentWindowInsets = { WindowInsets(0) },
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        ) {
+            BackHandler { showDetails = false }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Dados da música",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { showDetails = false }) {
+                        Icon(AppIcons.Close, contentDescription = "Fechar")
+                    }
+                }
+                Field("Música *", title, KeyboardCapitalization.Sentences) { title = it }
+                Field("Artista *", artist, KeyboardCapitalization.Words) { artist = it }
+                Field("Estilo", style, KeyboardCapitalization.Words) { style = it }
+                Picker("Tom", key, KEYS, { it }) { key = it }
+                Picker("Afinação", tuning, TUNING_IDS, ::tuningLabel) { tuning = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        Field("BPM (30 a 240)", bpm, type = KeyboardType.Number) { bpm = it.filter(Char::isDigit).take(3) }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        Field("Duração (ex.: 3:45)", duration) { duration = it.take(8) }
+                    }
+                }
+                Field("Nota rápida", notes, KeyboardCapitalization.Sentences) { notes = it.take(140) }
+                Field("Link de referência", refUrl, type = KeyboardType.Uri) { refUrl = it }
+                if (song != null) {
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(
+                        onClick = {
+                            showDetails = false
+                            confirmDelete = true
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text("Excluir cifra", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     }
@@ -166,7 +486,7 @@ fun SongEditorScreen(
 private fun Field(
     label: String,
     value: String,
-    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+    cap: KeyboardCapitalization = KeyboardCapitalization.None,
     type: KeyboardType = KeyboardType.Text,
     onChange: (String) -> Unit,
 ) {
@@ -174,26 +494,30 @@ private fun Field(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
-        modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = capitalization, keyboardType = type),
+        keyboardOptions = KeyboardOptions(capitalization = cap, keyboardType = type),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
 @Composable
-private fun Picker(label: String, value: String, options: List<String>, text: (String) -> String, onPick: (String) -> Unit) {
+private fun <T> Picker(label: String, value: T, options: List<T>, labelOf: (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { open = true }, Modifier.fillMaxWidth()) { Text("$label: ${text(value)}  ▾") }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = labelOf(value),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { TextButton(onClick = { open = true }) { Text("Alterar") } },
+            modifier = Modifier.fillMaxWidth(),
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(text(option)) },
-                    onClick = {
-                        onPick(option)
-                        open = false
-                    },
-                )
+                DropdownMenuItem(text = { Text(labelOf(option)) }, onClick = {
+                    onSelect(option)
+                    open = false
+                })
             }
         }
     }
