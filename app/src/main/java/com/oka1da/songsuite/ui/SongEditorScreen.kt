@@ -576,7 +576,10 @@ fun SongEditorScreen(
                                     imeBottom = imeBottom,
                                     pendingFocusCol = pendingFocus?.takeIf { it.first == index }?.second,
                                     onPendingFocusConsumed = { pendingFocus = null },
-                                    onPositioned = { topY -> lineTops[index] = topY },
+                                    onPositioned = { topY, heightPx ->
+                                        lineTops[index] = topY
+                                        lineHeights[index] = heightPx
+                                    },
                                     onFocusChanged = { focused ->
                                         if (focused) {
                                             focusedTextLineIndex = index
@@ -672,8 +675,14 @@ fun SongEditorScreen(
                         return x + boxW / 2f
                     }
 
+                    val nextLineText = lines.getOrNull(activeLineIdx + 1)
+                    val hasLyricBelow = nextLineText != null && nextLineText.isNotBlank() && !isChordAreaLine(nextLineText)
+                    val lyricBelowOffset = if (hasLyricBelow) {
+                        (lineHeights[activeLineIdx + 1] ?: with(density) { lineHeightDp.toPx() }).toInt()
+                    } else 0
+
                     fun placeBelowOrAbove(overlayHeight: Int): Int {
-                        val belowY = anchorBottomY + gapPx
+                        val belowY = anchorBottomY + lyricBelowOffset + gapPx
                         return if (belowY + overlayHeight <= maxH - 8) {
                             belowY.coerceAtLeast(8)
                         } else {
@@ -1253,7 +1262,7 @@ private fun TextAreaRow(
     imeBottom: Int,
     pendingFocusCol: Int?,
     onPendingFocusConsumed: () -> Unit,
-    onPositioned: (Float) -> Unit,
+    onPositioned: (Float, Float) -> Unit,
     onFocusChanged: (Boolean) -> Unit,
     onTextChange: (String) -> Unit,
     onBackspaceAtStart: () -> Unit,
@@ -1318,7 +1327,7 @@ private fun TextAreaRow(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = lineHeightDp)
-            .onGloballyPositioned { coords -> onPositioned(coords.positionInParent().y) }
+            .onGloballyPositioned { coords -> onPositioned(coords.positionInParent().y, coords.size.height.toFloat()) }
             .bringIntoViewRequester(bringIntoView),
         contentAlignment = Alignment.CenterStart,
     ) {
