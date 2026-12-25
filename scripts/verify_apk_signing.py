@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import ssl
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--apk", required=True)
@@ -29,10 +30,13 @@ if args.sign:
     subprocess.run([args.apksigner, "sign", "--ks", args.keystore,
                     "--ks-key-alias", "androiddebugkey", "--ks-pass", "pass:android",
                     "--key-pass", "pass:android", "--out", str(candidate), str(apk)], check=True)
-output = subprocess.run([args.apksigner, "verify", "--print-certs", str(candidate)],
+output = subprocess.run([args.apksigner, "verify", "--print-certs-pem", str(candidate)],
                         check=True, capture_output=True, text=True).stdout
-signers = re.findall(r"Signer #\d+ certificate SHA-1 digest: ([a-fA-F0-9]+)", output)
-if [s.lower() for s in signers] != [expected]:
+certificates = re.findall(r"-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----", output)
+signers = [hashlib.sha1(ssl.PEM_cert_to_DER_cert(cert)).hexdigest() for cert in certificates]
+if signers != [expected]:
+    print("SHA-1 esperado: " + expected)
+    print("SHA-1 encontrados: " + ", ".join(signers))
     raise SystemExit("O APK foi assinado com outro certificado. Artefato não será publicado.")
 if args.sign:
     candidate.replace(apk)
