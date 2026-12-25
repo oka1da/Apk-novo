@@ -215,9 +215,9 @@ fun SongEditorScreen(
     val selectionStart = fieldState.selection.start
     val selectionEnd = fieldState.selection.end
     var editorFontSize by rememberSaveable { mutableIntStateOf(16) }
+    var transposeOffset by rememberSaveable { mutableIntStateOf(0) }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
-    var showSectionMenu by remember { mutableStateOf(false) }
     var editorFocused by remember { mutableStateOf(false) }
     var tappedPastLineEnd by remember { mutableStateOf(false) }
     var chordBalloonOpen by remember { mutableStateOf(false) }
@@ -272,11 +272,11 @@ fun SongEditorScreen(
         applyContentChange(next, start + snippet.length)
     }
 
-    fun insertSection(tag: String) {
-        val start = selectionStart.coerceIn(0, content.length)
-        val prefix = if (start > 0 && content[start - 1] != '\n') "\n" else ""
-        val suffix = "\n"
-        insertAtCursor("$prefix$tag$suffix")
+    fun transpose(semitones: Int) {
+        if (semitones == 0) return
+        applyContentChange(Chords.transpose(content, semitones, key))
+        key = Chords.transposeKey(key, semitones)
+        transposeOffset += semitones
     }
 
     fun undo() {
@@ -291,11 +291,6 @@ fun SongEditorScreen(
         undoStack.add(content)
         val pos = next.length.coerceAtMost(selectionStart)
         fieldState = TextFieldValue(next, TextRange(pos))
-    }
-
-    fun transpose(semitones: Int) {
-        applyContentChange(Chords.transpose(content, semitones, key))
-        key = Chords.transposeKey(key, semitones)
     }
 
     fun deleteCurrentLine() {
@@ -481,22 +476,17 @@ fun SongEditorScreen(
                             Icon(AppIcons.Redo, contentDescription = "Refazer", modifier = Modifier.size(19.dp))
                         }
                         TextButton(onClick = { transpose(-1) }) { Text("−½") }
+                        Text(
+                            key,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = HIGHLIGHT_ORANGE,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
                         TextButton(onClick = { transpose(1) }) { Text("+½") }
-                        Box {
-                            TextButton(onClick = { showSectionMenu = true }) { Text("[Seção]") }
-                            DropdownMenu(expanded = showSectionMenu, onDismissRequest = { showSectionMenu = false }) {
-                                SECTION_PRESETS.forEach { preset ->
-                                    DropdownMenuItem(
-                                        text = { Text(preset) },
-                                        onClick = {
-                                            showSectionMenu = false
-                                            insertSection(preset)
-                                        },
-                                    )
-                                }
-                            }
+                        if (transposeOffset % 12 != 0) {
+                            TextButton(onClick = { transpose(-transposeOffset) }) { Text("Restaurar") }
                         }
-                        TextButton(onClick = { insertAtCursor(" ") }) { Text("Espaço") }
                         TextButton(onClick = ::deleteCurrentLine, enabled = content.isNotEmpty()) { Text("− Linha") }
                         TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(11) }) { Text("A−") }
                         TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(24) }) { Text("A+") }
