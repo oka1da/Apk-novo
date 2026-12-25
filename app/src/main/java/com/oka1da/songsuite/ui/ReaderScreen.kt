@@ -3,13 +3,17 @@ package com.oka1da.songsuite.ui
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
@@ -52,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -816,28 +823,21 @@ fun ReaderScreen(
         song.key.ifBlank { "C" }.let { Chords.transposeKey(it, semitones) }
     }
 
+    var headerVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(scroll) {
+        var prev = scroll.value
+        snapshotFlow { scroll.value }.collect { current ->
+            val delta = current - prev
+            when {
+                current <= 12 -> headerVisible = true
+                delta > 8 -> headerVisible = false
+                delta < -2 -> headerVisible = true
+            }
+            prev = current
+        }
+    }
+
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Música", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Voltar") }
-                },
-                actions = {
-                    IconButton(onClick = onToggleFavorite) {
-                        Icon(
-                            AppIcons.Star,
-                            contentDescription = if (favorite) "Remover dos favoritos" else "Favoritar",
-                            tint = if (favorite) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    IconButton(onClick = onEdit) {
-                        Icon(AppIcons.Edit, contentDescription = "Editar cifra", modifier = Modifier.size(20.dp))
-                    }
-                },
-            )
-        },
         bottomBar = {
             BottomAppBar {
                 Row(
@@ -857,33 +857,39 @@ fun ReaderScreen(
     ) { padding ->
         var pinchFontFloat by remember(fontSize) { mutableStateOf(fontSize.coerceIn(12, 20).toFloat()) }
         val effectiveFontSize = pinchFontFloat.toInt().coerceIn(12, 20)
-        Column(
+        val bgColor = MaterialTheme.colorScheme.background
+        Box(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        do {
-                            val event = awaitPointerEvent()
-                            if (event.changes.count { it.pressed } >= 2) {
-                                val zoom = event.calculateZoom()
-                                if (zoom != 1f) {
-                                    val next = (pinchFontFloat * zoom).coerceIn(12f, 20f)
-                                    if (next != pinchFontFloat) {
-                                        pinchFontFloat = next
-                                        val nextInt = next.toInt().coerceIn(12, 20)
-                                        if (nextInt != fontSize) onFontSize(nextInt)
-                                    }
-                                    event.changes.forEach { it.consume() }
-                                }
-                            }
-                        } while (event.changes.any { it.pressed })
-                    }
-                }
-                .verticalScroll(scroll)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(bottom = padding.calculateBottomPadding()),
         ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.count { it.pressed } >= 2) {
+                                    val zoom = event.calculateZoom()
+                                    if (zoom != 1f) {
+                                        val next = (pinchFontFloat * zoom).coerceIn(12f, 20f)
+                                        if (next != pinchFontFloat) {
+                                            pinchFontFloat = next
+                                            val nextInt = next.toInt().coerceIn(12, 20)
+                                            if (nextInt != fontSize) onFontSize(nextInt)
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
+                    .verticalScroll(scroll)
+                    .statusBarsPadding()
+                    .padding(top = 64.dp, start = 16.dp, end = 16.dp, bottom = 8.dp),
+            ) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1158,6 +1164,66 @@ fun ReaderScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
+        }
+
+            // Degradê superior suave para a letra ir sumindo sem passar por cima da seta
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to bgColor,
+                            0.55f to bgColor.copy(alpha = 0.88f),
+                            1f to Color.Transparent,
+                        ),
+                    )
+                    .statusBarsPadding()
+                    .height(64.dp),
+            )
+
+            // Seta de voltar fixa no canto superior esquerdo quando o cabeçalho está oculto
+            AnimatedVisibility(
+                visible = !headerVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 4.dp, top = 8.dp),
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(AppIcons.Back, contentDescription = "Voltar")
+                }
+            }
+
+            // Cabeçalho flutuante (overlay) que volta por cima do conteúdo sem empurrar nada
+            AnimatedVisibility(
+                visible = headerVisible,
+                enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                TopAppBar(
+                    title = { Text("Música", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Voltar") }
+                    },
+                    actions = {
+                        IconButton(onClick = onToggleFavorite) {
+                            Icon(
+                                AppIcons.Star,
+                                contentDescription = if (favorite) "Remover dos favoritos" else "Favoritar",
+                                tint = if (favorite) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(onClick = onEdit) {
+                            Icon(AppIcons.Edit, contentDescription = "Editar cifra", modifier = Modifier.size(20.dp))
+                        }
+                    },
+                )
+            }
         }
     }
 }
