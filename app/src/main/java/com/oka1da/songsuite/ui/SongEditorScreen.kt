@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -61,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -223,6 +226,7 @@ fun SongEditorScreen(
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var editorFocused by remember { mutableStateOf(false) }
     var tappedPastLineEnd by remember { mutableStateOf(false) }
+    var lastTapLocalX by remember { mutableStateOf<Float?>(null) }
     var chordBalloonOpen by remember { mutableStateOf(false) }
     var replacingChord by remember { mutableStateOf<ChordSpan?>(null) }
     var simplifyingChord by remember { mutableStateOf<ChordSpan?>(null) }
@@ -545,15 +549,16 @@ fun SongEditorScreen(
                                     val layout = currentLayout ?: return@awaitEachGesture
                                     val localX = (tap.x - currentFieldOffset.first).coerceAtLeast(0f)
                                     val localY = (tap.y - currentFieldOffset.second).coerceAtLeast(0f)
+                                    lastTapLocalX = localX
                                     val line = layout.getLineForVerticalPosition(localY)
                                     val pastEnd = localX > layout.getLineRight(line) + edgeSlopPx
                                     tappedPastLineEnd = pastEnd
-                                    if (pastEnd) {
-                                        val endOffset = layout.getLineEnd(line, visibleEnd = true)
-                                            .coerceIn(0, currentContent.length)
-                                        fieldState = fieldState.copy(selection = TextRange(endOffset))
-                                    } else if (tap.x < currentFieldOffset.first || tap.y > currentFieldOffset.second + layout.size.height) {
+                                    val outsideField = tap.x < currentFieldOffset.first ||
+                                        tap.x > currentFieldOffset.first + layout.size.width ||
+                                        tap.y > currentFieldOffset.second + layout.size.height
+                                    if (pastEnd || outsideField) {
                                         val offset = when {
+                                            pastEnd -> layout.getLineEnd(line, visibleEnd = true)
                                             localX < layout.getLineLeft(line) -> layout.getLineStart(line)
                                             else -> layout.getOffsetForPosition(Offset(localX, localY))
                                         }
@@ -563,56 +568,73 @@ fun SongEditorScreen(
                             },
                         contentAlignment = Alignment.TopCenter,
                     ) {
-                        BasicTextField(
-                            value = fieldState,
-                            onValueChange = { updated ->
-                                val prevText = fieldState.text
-                                if (updated.text != prevText) {
-                                    tappedPastLineEnd = false
-                                    undoStack.add(prevText)
-                                    if (undoStack.size > 40) undoStack.removeAt(0)
-                                    redoStack.clear()
-                                }
-                                fieldState = updated
-                            },
-                            onTextLayout = { textLayout = it },
-                            modifier = Modifier
-                                .heightIn(min = minAreaHeight)
-                                .onGloballyPositioned { coords ->
-                                    val pos = coords.positionInParent()
-                                    fieldOffsetInViewport = pos.x to pos.y
-                                }
-                                .onFocusChanged { editorFocused = it.isFocused }
-                                .focusRequester(editorFocus)
-                                .bringIntoViewRequester(bringIntoView),
-                            textStyle = TextStyle(
-                                color = lyricColor,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = editorFontSize.sp,
-                                lineHeight = (editorFontSize * 1.5f).sp,
-                            ),
-                            visualTransformation = visualTransformation,
-                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                            cursorBrush = SolidColor(
-                                if (editorFocused && (clickedChord != null || chordBalloonOpen || replacingChord != null)) {
-                                    Color.Transparent
-                                } else {
-                                    HIGHLIGHT_ORANGE
+                        val hideCursor = editorFocused && (clickedChord != null || chordBalloonOpen || replacingChord != null)
+                        val selectionColors = remember(hideCursor) {
+                            if (hideCursor) {
+                                TextSelectionColors(handleColor = Color.Transparent, backgroundColor = Color.Transparent)
+                            } else {
+                                TextSelectionColors(
+                                    handleColor = HIGHLIGHT_ORANGE,
+                                    backgroundColor = HIGHLIGHT_ORANGE.copy(alpha = 0.25f),
+                                )
+                            }
+                        }
+                        CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
+                            BasicTextField(
+                                value = fieldState,
+                                onValueChange = { updated ->
+                                    val prevText = fieldState.text
+                                    if (updated.text != prevText) {
+                                        tappedPastLineEnd = false
+                                        lastTapLocalX = null
+                                        undoStack.add(prevText)
+                                        if (undoStack.size > 40) undoStack.removeAt(0)
+                                        redoStack.clear()
+                                    } else if (updated.selection != fieldState.selection) {
+                                        val layout = currentLayout
+                                        val tapX = lastTapLocalX
+                                        if (layout != null && tapX != null) {
+                                            val line = layout.getLineForOffset(updated.selection.start.coerceIn(0, updated.text.length))
+                                            tappedPastLineEnd = tapX > layout.getLineRight(line) + edgeSlopPx
+                                        } else {
+                                            tappedPastLineEnd = false
+                                        }
+                                    }
+                                    fieldState = updated
                                 },
-                            ),
-                            decorationBox = { field ->
-                                if (content.isEmpty()) {
-                                    Text(
-                                        "Cole ou digite a cifra aqui...\nUse [Refrão], [Intro] para separar seções.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = editorFontSize.sp,
-                                        lineHeight = (editorFontSize * 1.5f).sp,
-                                    )
-                                }
-                                field()
-                            },
-                        )
+                                onTextLayout = { textLayout = it },
+                                modifier = Modifier
+                                    .heightIn(min = minAreaHeight)
+                                    .onGloballyPositioned { coords ->
+                                        val pos = coords.positionInParent()
+                                        fieldOffsetInViewport = pos.x to pos.y
+                                    }
+                                    .onFocusChanged { editorFocused = it.isFocused }
+                                    .focusRequester(editorFocus)
+                                    .bringIntoViewRequester(bringIntoView),
+                                textStyle = TextStyle(
+                                    color = lyricColor,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = editorFontSize.sp,
+                                    lineHeight = (editorFontSize * 1.5f).sp,
+                                ),
+                                visualTransformation = visualTransformation,
+                                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                                cursorBrush = SolidColor(if (hideCursor) Color.Transparent else HIGHLIGHT_ORANGE),
+                                decorationBox = { field ->
+                                    if (content.isEmpty()) {
+                                        Text(
+                                            "Cole ou digite a cifra aqui...\nUse [Refrão], [Intro] para separar seções.",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = editorFontSize.sp,
+                                            lineHeight = (editorFontSize * 1.5f).sp,
+                                        )
+                                    }
+                                    field()
+                                },
+                            )
+                        }
                     }
                 }
 
