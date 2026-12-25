@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,10 +27,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -37,7 +40,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -182,6 +185,8 @@ private fun highlightChords(content: String, lyricColor: Color): AnnotatedString
         }
     }
 }
+
+private enum class ReaderDockPopup { Key, Capo, Settings }
 
 private enum class ReaderVersion(val label: String, val subtitle: String) {
     Principal("Principal", "Versão completa original"),
@@ -808,9 +813,12 @@ fun ReaderScreen(
     var versionMenuOpen by remember { mutableStateOf(false) }
     var selectedInstrument by rememberSaveable { mutableStateOf(ReaderInstrument.Violao) }
     var instrumentMenuOpen by remember { mutableStateOf(false) }
+    var readerCapo by rememberSaveable(song.id) { mutableIntStateOf(song.capo.coerceIn(0, 11)) }
+    var activeDockPopup by remember { mutableStateOf<ReaderDockPopup?>(null) }
 
-    val transposedContent = remember(song.content, semitones, song.key) {
-        Chords.transpose(song.content, semitones, song.key)
+    val effectiveSemitones = semitones - (readerCapo - song.capo)
+    val transposedContent = remember(song.content, effectiveSemitones, song.key) {
+        Chords.transpose(song.content, effectiveSemitones, song.key)
     }
     val versionedContent = remember(transposedContent, selectedVersion) {
         if (selectedVersion == ReaderVersion.Simplificada) simplifyContent(transposedContent) else transposedContent
@@ -839,32 +847,11 @@ fun ReaderScreen(
         }
     }
 
-    Scaffold(
-        bottomBar = {
-            BottomAppBar {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = { onTranspose((semitones - 1) % 12) }) { Text("Tom −") }
-                    TextButton(onClick = { onTranspose((semitones + 1) % 12) }) { Text("Tom +") }
-                    TextButton(onClick = { playing = !playing }) { Text(if (playing) "Pausar" else "Rolar") }
-                    TextButton(onClick = { onSpeed(speed % 10 + 1) }) { Text("Vel. $speed") }
-                    TextButton(onClick = { onFontSize((fontSize - 1).coerceAtLeast(12)) }) { Text("A−") }
-                    TextButton(onClick = { onFontSize((fontSize + 1).coerceAtMost(20)) }) { Text("A+") }
-                }
-            }
-        },
-    ) { padding ->
+    Scaffold { _ ->
         var pinchFontFloat by remember(fontSize) { mutableStateOf(fontSize.coerceIn(12, 20).toFloat()) }
         val effectiveFontSize = pinchFontFloat.toInt().coerceIn(12, 20)
         val bgColor = MaterialTheme.colorScheme.background
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(bottom = padding.calculateBottomPadding()),
-        ) {
+        Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -926,8 +913,8 @@ fun ReaderScreen(
                 if ((selectedInstrument == ReaderInstrument.Violao || selectedInstrument == ReaderInstrument.Guitarra) &&
                     song.tuning.isNotEmpty()
                 ) tuningLabel(song.tuning) else null,
-                if (song.capo > 0 && selectedInstrument != ReaderInstrument.Teclado && selectedInstrument != ReaderInstrument.Baixo) {
-                    "Capo ${song.capo}"
+                if (readerCapo > 0 && selectedInstrument != ReaderInstrument.Teclado && selectedInstrument != ReaderInstrument.Baixo) {
+                    "Capo $readerCapo"
                 } else null,
                 song.duration.ifBlank { null },
             )
@@ -1165,8 +1152,190 @@ fun ReaderScreen(
                     Text("Próxima: ${next.title}")
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(104.dp))
         }
+
+            // Dock flutuante inferior (mesmo formato e tamanho da tela inicial) + pop-ups comerciais
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AnimatedVisibility(
+                    visible = activeDockPopup != null,
+                    enter = fadeIn() + slideInVertically { it / 3 },
+                    exit = fadeOut() + slideOutVertically { it / 3 },
+                ) {
+                    val popup = activeDockPopup
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        shadowElevation = 8.dp,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            when (popup) {
+                                ReaderDockPopup.Key -> {
+                                    TextButton(onClick = { onTranspose((semitones - 1) % 12) }) {
+                                        Text("−½", fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Text(
+                                        displayKey,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = HIGHLIGHT_ORANGE,
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                    )
+                                    TextButton(onClick = { onTranspose((semitones + 1) % 12) }) {
+                                        Text("+½", fontWeight = FontWeight.SemiBold)
+                                    }
+                                    if (semitones % 12 != 0) {
+                                        TextButton(onClick = { onTranspose(0) }) {
+                                            Text("Restaurar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                                ReaderDockPopup.Capo -> {
+                                    TextButton(
+                                        onClick = { readerCapo = (readerCapo - 1).coerceAtLeast(0) },
+                                        enabled = readerCapo > 0,
+                                    ) {
+                                        Text("−", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    }
+                                    Text(
+                                        if (readerCapo == 0) "Sem capo" else "${readerCapo}ª casa",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (readerCapo > 0) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                    )
+                                    TextButton(
+                                        onClick = { readerCapo = (readerCapo + 1).coerceAtMost(11) },
+                                        enabled = readerCapo < 11,
+                                    ) {
+                                        Text("+", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    }
+                                    if (readerCapo != song.capo) {
+                                        TextButton(onClick = { readerCapo = song.capo.coerceIn(0, 11) }) {
+                                            Text("Restaurar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                                ReaderDockPopup.Settings -> {
+                                    TextButton(onClick = { playing = !playing }) {
+                                        Text(
+                                            if (playing) "Pausar" else "Rolar",
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (playing) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    TextButton(onClick = { onSpeed(speed % 10 + 1) }) {
+                                        Text("Vel. $speed", fontWeight = FontWeight.Medium)
+                                    }
+                                    TextButton(onClick = { onFontSize((effectiveFontSize - 1).coerceAtLeast(12)) }) {
+                                        Text("A−", fontWeight = FontWeight.SemiBold)
+                                    }
+                                    TextButton(onClick = { onFontSize((effectiveFontSize + 1).coerceAtMost(20)) }) {
+                                        Text("A+", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                null -> Unit
+                            }
+                            IconButton(
+                                onClick = { activeDockPopup = null },
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    AppIcons.Close,
+                                    contentDescription = "Fechar",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .widthIn(max = 480.dp)
+                        .fillMaxWidth(),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shadowElevation = 12.dp,
+                ) {
+                    Row(Modifier.padding(6.dp)) {
+                        @Composable
+                        fun DockItem(
+                            label: String,
+                            icon: androidx.compose.ui.graphics.vector.ImageVector,
+                            active: Boolean,
+                            onClick: () -> Unit,
+                        ) {
+                            val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onClick)
+                                    .padding(vertical = 8.dp),
+                                Arrangement.spacedBy(2.dp),
+                                Alignment.CenterHorizontally,
+                            ) {
+                                Icon(icon, contentDescription = null, Modifier.size(24.dp), color)
+                                Text(
+                                    label,
+                                    color = color,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    letterSpacing = 0.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        DockItem(
+                            label = "Início",
+                            icon = DockTab.Home.outline,
+                            active = false,
+                            onClick = onBack,
+                        )
+                        DockItem(
+                            label = "Tom",
+                            icon = AppIcons.Note,
+                            active = activeDockPopup == ReaderDockPopup.Key || semitones % 12 != 0,
+                            onClick = {
+                                activeDockPopup = if (activeDockPopup == ReaderDockPopup.Key) null else ReaderDockPopup.Key
+                            },
+                        )
+                        DockItem(
+                            label = "Capo",
+                            icon = AppIcons.Capo,
+                            active = activeDockPopup == ReaderDockPopup.Capo || readerCapo > 0,
+                            onClick = {
+                                activeDockPopup = if (activeDockPopup == ReaderDockPopup.Capo) null else ReaderDockPopup.Capo
+                            },
+                        )
+                        DockItem(
+                            label = "Ajustes",
+                            icon = AppIcons.Settings,
+                            active = activeDockPopup == ReaderDockPopup.Settings || playing,
+                            onClick = {
+                                activeDockPopup = if (activeDockPopup == ReaderDockPopup.Settings) null else ReaderDockPopup.Settings
+                            },
+                        )
+                    }
+                }
+            }
 
             // Degradê superior suave para a letra ir sumindo sem passar por cima da seta
             Box(

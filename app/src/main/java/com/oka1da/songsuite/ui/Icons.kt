@@ -46,4 +46,5 @@ internal object AppIcons {
     val Eye = lineIcon(circle(12f, 12f, 3f) + "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z")
     val Pause = filledIcon("M7 5h3.5v14H7ZM13.5 5H17v14h-3.5Z")
     val Play = filledIcon("M8 5.14v13.72a.5.5 0 0 0 .76.43l11-6.86a.5.5 0 0 0 0-.86l-11-6.86a.5.5 0 0 0-.76.43Z")
+    val Capo = lineIcon("M5 8h14M5 12h14M8 5v14M16 5v14")
 }
