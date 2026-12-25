@@ -122,6 +122,7 @@ private data class ChordSelection(
 private data class ChordTarget(
     val lineIndex: Int,
     val col: Int,
+    val tapX: Float,
 )
 
 private fun isChordAreaLine(line: String): Boolean =
@@ -269,17 +270,18 @@ fun SongEditorScreen(
 
     fun insertChordAtTarget(target: ChordTarget, chord: String) {
         val lineText = lines.getOrNull(target.lineIndex) ?: return
+        val trimmed = lineText.trimEnd(' ')
         val col = target.col.coerceAtLeast(0)
-        val nextLine = if (col >= lineText.length) {
-            val pad = (col - lineText.length).let { diff ->
-                if (diff == 0 && lineText.isNotEmpty() && lineText.last() != ' ') 1 else diff
+        val nextLine = if (col >= trimmed.length) {
+            val pad = (col - trimmed.length).let { diff ->
+                if (diff == 0 && trimmed.isNotEmpty()) 1 else diff
             }
-            lineText + " ".repeat(pad) + chord
+            trimmed + " ".repeat(pad) + chord
         } else {
-            val prefix = lineText.substring(0, col)
+            val prefix = trimmed.substring(0, col)
             val needsLeadingSpace = prefix.isNotEmpty() && prefix.last() != ' '
             val insertToken = if (needsLeadingSpace) " $chord" else chord
-            val after = lineText.substring(col)
+            val after = trimmed.substring(col)
             val leadingSpaces = after.takeWhile { it == ' ' }.length
             val replaceLen = insertToken.length.coerceAtMost(leadingSpaces)
             val remainder = after.substring(replaceLen)
@@ -363,12 +365,11 @@ fun SongEditorScreen(
         )
     }
     val lineHeightDp = with(density) { (editorFontSize * 1.5f).sp.toDp() }
-    val charWidthPx = remember(editorTextStyle, density) {
-        val measured = textMeasurer.measure(
-            text = "M        M",
-            style = editorTextStyle.copy(fontWeight = FontWeight.Bold),
-        )
-        (measured.size.width / 10f).coerceAtLeast(with(density) { (editorFontSize * 0.6f).sp.toPx() })
+    val spaceWidthPx = remember(editorTextStyle, density) {
+        val style = editorTextStyle.copy(fontWeight = FontWeight.Bold)
+        val w2 = textMeasurer.measure(text = "MM", style = style).size.width
+        val w12 = textMeasurer.measure(text = "M          M", style = style).size.width
+        ((w12 - w2) / 10f).coerceAtLeast(with(density) { 4.dp.toPx() })
     }
 
     Scaffold(
@@ -505,7 +506,7 @@ fun SongEditorScreen(
                 val vPadPx = with(density) { vPadDp.toPx() }
                 val minAreaHeight = (maxHeight - vPadDp * 2).coerceAtLeast(240.dp)
                 val usableWidthPx = with(density) { (maxWidth - hPadDp * 2).toPx().coerceAtLeast(1f) }
-                val maxCols = (usableWidthPx / charWidthPx).toInt().coerceAtLeast(24)
+                val maxCols = (usableWidthPx / spaceWidthPx).toInt().coerceAtLeast(48)
                 val maxW = with(density) { maxWidth.roundToPx() }
                 val maxH = with(density) { maxHeight.roundToPx() }
 
@@ -530,7 +531,7 @@ fun SongEditorScreen(
                                     activeTarget = chordTarget?.takeIf { it.lineIndex == index },
                                     textStyle = editorTextStyle,
                                     lineHeightDp = lineHeightDp,
-                                    charWidthPx = charWidthPx,
+                                    spaceWidthPx = spaceWidthPx,
                                     maxCols = maxCols,
                                     onPositioned = { topY, heightPx ->
                                         lineTops[index] = topY
@@ -546,12 +547,12 @@ fun SongEditorScreen(
                                         chordBalloonOpen = false
                                         replacingChord = null
                                     },
-                                    onTapEmpty = { col ->
+                                    onTapEmpty = { col, tapX ->
                                         focusManager.clearFocus(force = true)
                                         keyboard?.hide()
                                         focusedTextLineIndex = null
                                         selectedChord = null
-                                        chordTarget = ChordTarget(index, col)
+                                        chordTarget = ChordTarget(index, col, tapX)
                                         chordBalloonOpen = false
                                         replacingChord = null
                                     },
@@ -647,12 +648,19 @@ fun SongEditorScreen(
                     val layoutForLine = lineLayouts[activeLineIdx]
                     val lineLen = lines.getOrNull(activeLineIdx)?.length ?: 0
 
-                    fun chordCenterPx(colStart: Int, colEnd: Int): Float =
-                        ((colStart + colEnd) / 2f) * charWidthPx
+                    fun chordCenterPx(colStart: Int, colEnd: Int): Float {
+                        val layoutLen = layoutForLine?.layoutInput?.text?.length ?: 0
+                        if (layoutForLine != null && colStart in 0 until layoutLen) {
+                            val left = layoutForLine.getBoundingBox(colStart).left
+                            val right = layoutForLine.getBoundingBox((colEnd - 1).coerceIn(colStart, layoutLen - 1)).right
+                            return (left + right) / 2f
+                        }
+                        return ((colStart + colEnd) / 2f) * spaceWidthPx
+                    }
 
-                    fun targetCenterPx(col: Int): Float {
-                        val boxW = (charWidthPx * 2.6f).coerceAtLeast(with(density) { 24.dp.toPx() })
-                        val x = (col * charWidthPx).coerceIn(0f, (usableWidthPx - boxW).coerceAtLeast(0f))
+                    fun targetCenterPx(target: ChordTarget): Float {
+                        val boxW = with(density) { 28.dp.toPx() }
+                        val x = target.tapX.coerceIn(0f, (usableWidthPx - boxW).coerceAtLeast(0f))
                         return x + boxW / 2f
                     }
 
@@ -668,7 +676,7 @@ fun SongEditorScreen(
                     val anchorScreenX = when {
                         replacingChord != null -> (hPadPx + chordCenterPx(replacingChord!!.colStart, replacingChord!!.colEnd)).toInt()
                         activeSel != null -> (hPadPx + chordCenterPx(activeSel.colStart, activeSel.colEnd)).toInt()
-                        activeTarget != null -> (hPadPx + targetCenterPx(activeTarget.col)).toInt()
+                        activeTarget != null -> (hPadPx + targetCenterPx(activeTarget)).toInt()
                         else -> hPadPx.toInt()
                     }
 
@@ -974,15 +982,15 @@ private fun ChordAreaRow(
     activeTarget: ChordTarget?,
     textStyle: TextStyle,
     lineHeightDp: Dp,
-    charWidthPx: Float,
+    spaceWidthPx: Float,
     maxCols: Int,
     onPositioned: (Float, Float) -> Unit,
     onTextLayout: (TextLayoutResult) -> Unit,
     onTapChord: (ChordSelection) -> Unit,
-    onTapEmpty: (Int) -> Unit,
+    onTapEmpty: (Int, Float) -> Unit,
 ) {
     val currentLineText by rememberUpdatedState(lineText)
-    val currentCharWidth by rememberUpdatedState(charWidthPx)
+    val currentSpaceWidth by rememberUpdatedState(spaceWidthPx)
     val currentMaxCols by rememberUpdatedState(maxCols)
     val currentOnTapChord by rememberUpdatedState(onTapChord)
     val currentOnTapEmpty by rememberUpdatedState(onTapEmpty)
@@ -1022,8 +1030,8 @@ private fun ChordAreaRow(
             }
             .drawBehind {
                 if (activeTarget != null) {
-                    val boxW = (charWidthPx * 2.6f).coerceAtLeast(24.dp.toPx())
-                    val clampedX = (activeTarget.col * charWidthPx).coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
+                    val boxW = 28.dp.toPx()
+                    val clampedX = activeTarget.tapX.coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
                     val padV = 1.dp.toPx()
                     val rectTopLeft = Offset(clampedX, padV)
                     val rectSize = Size(boxW, (size.height - padV * 2).coerceAtLeast(4f))
@@ -1047,7 +1055,7 @@ private fun ChordAreaRow(
                 detectTapGestures { offset ->
                     val text = currentLineText
                     val layout = currentLayout
-                    val cw = currentCharWidth
+                    val sw = currentSpaceWidth
                     val layoutLen = layout?.layoutInput?.text?.length ?: 0
                     val tapped = TOKEN_REGEX.findAll(text)
                         .filter { Chords.isChord(it.value) }
@@ -1055,12 +1063,12 @@ private fun ChordAreaRow(
                             val leftPx = if (layout != null && m.range.first < layoutLen) {
                                 layout.getBoundingBox(m.range.first).left
                             } else {
-                                m.range.first * cw
+                                m.range.first * sw
                             }
                             val rightPx = if (layout != null && m.range.last < layoutLen) {
                                 layout.getBoundingBox(m.range.last).right
                             } else {
-                                (m.range.last + 1) * cw
+                                (m.range.last + 1) * sw
                             }
                             Triple(m, leftPx, rightPx)
                         }
@@ -1082,8 +1090,20 @@ private fun ChordAreaRow(
                     if (tapped != null) {
                         currentOnTapChord(tapped)
                     } else {
-                        val col = (offset.x / cw).toInt().coerceIn(0, currentMaxCols)
-                        currentOnTapEmpty(col)
+                        val trimmed = text.trimEnd(' ')
+                        val col = when {
+                            trimmed.isEmpty() -> (offset.x / sw).toInt()
+                            layout != null && trimmed.length <= layoutLen -> {
+                                val lastRight = layout.getBoundingBox(trimmed.length - 1).right
+                                if (offset.x <= lastRight) {
+                                    layout.getOffsetForPosition(Offset(offset.x.coerceAtLeast(0f), 0f)).coerceIn(0, trimmed.length)
+                                } else {
+                                    trimmed.length + ((offset.x - lastRight) / sw).toInt().coerceAtLeast(1)
+                                }
+                            }
+                            else -> (offset.x / sw).toInt()
+                        }.coerceIn(0, currentMaxCols)
+                        currentOnTapEmpty(col, offset.x)
                     }
                 }
             },
