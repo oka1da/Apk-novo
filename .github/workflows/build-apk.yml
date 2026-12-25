@@ -2,9 +2,12 @@ name: Build release APK
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -84,3 +87,18 @@ jobs:
           name: SongSuite-v${{ env.VERSION_NAME || 'release' }}
           path: app/build/outputs/apk/release/${{ env.APK_NAME }}
           if-no-files-found: error
+
+      - name: Publish direct download on GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${VERSION_NAME}"
+          APK_PATH="app/build/outputs/apk/release/${APK_NAME}"
+          cp "$APK_PATH" "app/build/outputs/apk/release/SongSuite-latest.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" "app/build/outputs/apk/release/SongSuite-latest.apk" --clobber
+          else
+            gh release create "$TAG" "$APK_PATH" "app/build/outputs/apk/release/SongSuite-latest.apk" \
+              --title "SongSuite ${TAG}" \
+              --notes "Download direto do APK SongSuite ${TAG}."
+          fi
