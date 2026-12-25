@@ -678,8 +678,8 @@ fun SongEditorScreen(
                             }
                         }
                     } else if (clickedChord != null) {
-                        var barWidth by remember { mutableIntStateOf(with(density) { 188.dp.roundToPx() }) }
-                        var barHeight by remember { mutableIntStateOf(with(density) { 42.dp.roundToPx() }) }
+                        var barWidth by remember { mutableIntStateOf(with(density) { 232.dp.roundToPx() }) }
+                        var barHeight by remember { mutableIntStateOf(with(density) { 46.dp.roundToPx() }) }
                         val x = (cursorScreenX - barWidth / 2)
                             .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - barWidth - 12).coerceAtLeast(12))
                         val y = (cursorScreenY - barHeight - with(density) { 8.dp.roundToPx() }).coerceAtLeast(8)
@@ -698,30 +698,35 @@ fun SongEditorScreen(
                                 },
                         ) {
                             Row(
-                                Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                IconButton(onClick = { moveChordSpan(clickedChord, -1) }, modifier = Modifier.size(36.dp)) {
-                                    Icon(AppIcons.ChevronLeft, contentDescription = "Mover para a esquerda", modifier = Modifier.size(18.dp))
+                                IconButton(onClick = { moveChordSpan(clickedChord, -1) }, modifier = Modifier.size(40.dp)) {
+                                    Icon(AppIcons.ChevronLeft, contentDescription = "Mover para a esquerda", modifier = Modifier.size(22.dp))
                                 }
-                                IconButton(onClick = { moveChordSpan(clickedChord, 1) }, modifier = Modifier.size(36.dp)) {
-                                    Icon(AppIcons.Chevron, contentDescription = "Mover para a direita", modifier = Modifier.size(18.dp))
+                                IconButton(onClick = { moveChordSpan(clickedChord, 1) }, modifier = Modifier.size(40.dp)) {
+                                    Icon(AppIcons.Chevron, contentDescription = "Mover para a direita", modifier = Modifier.size(22.dp))
                                 }
-                                IconButton(onClick = { replacingChord = clickedChord }, modifier = Modifier.size(36.dp)) {
-                                    Icon(AppIcons.Swap, contentDescription = "Substituir acorde", modifier = Modifier.size(18.dp))
-                                }
-                                if (canSimplify) {
-                                    IconButton(onClick = { simplifyingChord = clickedChord }, modifier = Modifier.size(36.dp)) {
-                                        Icon(AppIcons.Simplify, contentDescription = "Simplificar acorde", modifier = Modifier.size(18.dp))
+                                if (undoStack.isNotEmpty()) {
+                                    IconButton(onClick = ::undo, modifier = Modifier.size(40.dp)) {
+                                        Icon(AppIcons.Undo, contentDescription = "Restaurar", modifier = Modifier.size(22.dp))
                                     }
                                 }
-                                IconButton(onClick = { deleteChordSpan(clickedChord) }, modifier = Modifier.size(36.dp)) {
+                                IconButton(onClick = { replacingChord = clickedChord }, modifier = Modifier.size(40.dp)) {
+                                    Icon(AppIcons.Swap, contentDescription = "Substituir acorde", modifier = Modifier.size(22.dp))
+                                }
+                                if (canSimplify) {
+                                    IconButton(onClick = { simplifyingChord = clickedChord }, modifier = Modifier.size(40.dp)) {
+                                        Icon(AppIcons.Simplify, contentDescription = "Simplificar acorde", modifier = Modifier.size(22.dp))
+                                    }
+                                }
+                                IconButton(onClick = { deleteChordSpan(clickedChord) }, modifier = Modifier.size(40.dp)) {
                                     Icon(
                                         AppIcons.Trash,
                                         contentDescription = "Excluir acorde",
                                         tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                             }
