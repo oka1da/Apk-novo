@@ -661,12 +661,8 @@ fun SongEditorScreen(
 
                     fun targetCenterPx(col: Int): Float {
                         val boxW = (charWidthPx * 2.6f).coerceAtLeast(with(density) { 24.dp.toPx() })
-                        val x = when {
-                            layoutForLine != null && lineLen > 0 && col < lineLen -> layoutForLine.getBoundingBox(col).left
-                            layoutForLine != null && lineLen > 0 -> layoutForLine.getBoundingBox(lineLen - 1).right + (col - lineLen) * charWidthPx
-                            else -> col * charWidthPx
-                        }
-                        return x.coerceIn(0f, (usableWidthPx - boxW).coerceAtLeast(0f)) + boxW / 2f
+                        val x = (col * charWidthPx).coerceIn(0f, (usableWidthPx - boxW).coerceAtLeast(0f))
+                        return x + boxW / 2f
                     }
 
                     fun placeBelowOrAbove(overlayHeight: Int): Int {
@@ -1035,23 +1031,8 @@ private fun ChordAreaRow(
             }
             .drawBehind {
                 if (activeTarget != null) {
-                    val layout = localLayout
-                    val effectiveCw = if (layout != null && lineText.isNotEmpty()) {
-                        (layout.getLineRight(0) / lineText.length).takeIf { it > 2f } ?: charWidthPx
-                    } else {
-                        charWidthPx
-                    }
-                    val x = when {
-                        layout != null && lineText.isNotEmpty() && activeTarget.col < lineText.length -> {
-                            layout.getBoundingBox(activeTarget.col).left
-                        }
-                        layout != null && lineText.isNotEmpty() -> {
-                            layout.getLineRight(0) + (activeTarget.col - lineText.length) * effectiveCw
-                        }
-                        else -> activeTarget.col * effectiveCw
-                    }
-                    val boxW = (effectiveCw * 2.6f).coerceAtLeast(24.dp.toPx())
-                    val clampedX = x.coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
+                    val boxW = (charWidthPx * 2.6f).coerceAtLeast(24.dp.toPx())
+                    val clampedX = (activeTarget.col * charWidthPx).coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
                     val padV = 1.dp.toPx()
                     val rectTopLeft = Offset(clampedX, padV)
                     val rectSize = Size(boxW, (size.height - padV * 2).coerceAtLeast(4f))
@@ -1075,11 +1056,7 @@ private fun ChordAreaRow(
                 detectTapGestures { offset ->
                     val text = currentLineText
                     val layout = currentLayout
-                    val cw = if (layout != null && text.isNotEmpty()) {
-                        (layout.getLineRight(0) / text.length).takeIf { it > 2f } ?: currentCharWidth
-                    } else {
-                        currentCharWidth
-                    }
+                    val cw = currentCharWidth
                     val tapped = TOKEN_REGEX.findAll(text)
                         .filter { Chords.isChord(it.value) }
                         .map { m ->
@@ -1113,17 +1090,7 @@ private fun ChordAreaRow(
                     if (tapped != null) {
                         currentOnTapChord(tapped)
                     } else {
-                        val col = when {
-                            layout != null && text.isNotEmpty() -> {
-                                val lineRight = layout.getLineRight(0)
-                                if (offset.x <= lineRight) {
-                                    layout.getOffsetForPosition(Offset(offset.x.coerceAtLeast(0f), 0f)).coerceIn(0, text.length)
-                                } else {
-                                    text.length + ((offset.x - lineRight) / cw).toInt()
-                                }
-                            }
-                            else -> (offset.x / cw).toInt()
-                        }.coerceIn(0, currentMaxCols)
+                        val col = (offset.x / cw).toInt().coerceIn(0, currentMaxCols)
                         currentOnTapEmpty(col)
                     }
                 }
