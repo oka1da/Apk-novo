@@ -22,7 +22,17 @@ O workflow mantém o secret de assinatura já previsto no projeto:
 
 Configure em **GitHub → Settings → Secrets and variables → Actions**. O workflow restaura esses arquivos sem imprimir o conteúdo. Se Firebase estiver configurado sem keystore estável, a build falha com orientação explícita para evitar APKs com OAuth inválido.
 
-Se ainda não tiver uma chave, crie uma em sua máquina e guarde-a em local seguro:
+### Certificado de testes disponibilizado nesta entrega
+
+- Pacote: `com.oka1da.songsuite`
+- SHA-1: `B5:E5:39:70:7B:94:30:82:9D:99:F5:3F:FD:82:2A:EF:01:17:4D:3C`
+- SHA-256: `76:3E:11:71:13:A5:E5:DE:66:12:FA:9B:AF:D2:6A:CB:2A:54:06:EF:6D:39:F2:E0:9E:83:F0:5D:00:17:68:E7`
+
+O APK entregue pelo chat foi assinado com essa chave. A chave e sua versão Base64 foram entregues apenas no chat; não estão no repositório. Para manter os fingerprints, use o conteúdo do arquivo `CIFRAMASTER_DEBUG_KEYSTORE_BASE64.txt` fornecido no chat no secret de mesmo nome. O conector desta sessão não tem permissão para cadastrar secrets no GitHub (HTTP 403).
+
+O artefato original da build de validação no Actions foi assinado com a chave temporária do runner; ele tem outro fingerprint. Depois de cadastrar o secret acima, as próximas builds usarão o certificado desta entrega.
+
+Se preferir criar **outra** chave, use os comandos abaixo e cadastre os fingerprints dessa outra chave, que serão diferentes:
 
 ```sh
 keytool -genkeypair -keystore songsuite-debug.keystore -storepass android \
