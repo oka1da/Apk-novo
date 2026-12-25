@@ -1156,51 +1156,36 @@ fun ReaderScreen(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 sections.forEach { section ->
-                    if (section.label != null) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Box(Modifier.fillMaxWidth()) {
-                                SectionBodyText(
-                                    body = section.body,
-                                    lyricColor = lyricColor,
-                                    fontSize = effectiveFontSize,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 42.dp),
-                                )
+                    Column(Modifier.fillMaxWidth()) {
+                        if (section.label != null) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp),
+                            ) {
                                 Box(
                                     Modifier
-                                        .matchParentSize(),
-                                    contentAlignment = Alignment.CenterEnd,
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(
-                                        Modifier
-                                            .width(28.dp)
-                                            .fillMaxHeight()
-                                            .background(MaterialTheme.colorScheme.surfaceContainer),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            section.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier
-                                                .wrapContentWidth(unbounded = true)
-                                                .graphicsLayer { rotationZ = 90f },
-                                        )
-                                    }
+                                    Text(
+                                        section.label.uppercase(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
-                    } else {
                         SectionBodyText(
                             body = section.body,
                             lyricColor = lyricColor,
