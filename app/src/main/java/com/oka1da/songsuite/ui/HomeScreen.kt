@@ -432,7 +432,7 @@ fun HomeScreen(
                                         header("Meus setlists", playlists.size, sort = sortAction, more = moreAction, fade = headerFade)
                                         if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
                                         items(orderedPlaylists, key = { "pl:${it.id}" }) { playlist ->
-                                            PlaylistCard(
+                                            PlaylistRow(
                                                 playlist,
                                                 library.songsOf(playlist),
                                                 onOpen = { onOpenPlaylist(playlist) },
@@ -839,18 +839,35 @@ private fun RotatingRoundedArt(arts: List<String>) {
 }
 
 @Composable
-private fun PlaylistCard(playlist: Playlist, songs: List<Song>, onOpen: () -> Unit, onPlay: () -> Unit) {
+private fun PlaylistListItem(
+    playlist: Playlist,
+    songs: List<Song>,
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+    transparent: Boolean = false,
+) {
     val arts = remember(songs) {
         songs.mapNotNull { it.coverUrl.ifBlank { it.artistImageUrl }.ifBlank { null } }.distinct()
     }
+    ListItem(
+        leadingContent = { RotatingRoundedArt(arts) },
+        headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(songCount(songs.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailingContent = { if (songs.isNotEmpty()) TextButton(onClick = onPlay) { Text("▶") } },
+        colors = if (transparent) ListItemDefaults.colors(containerColor = Color.Transparent) else ListItemDefaults.colors(),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun PlaylistRow(playlist: Playlist, songs: List<Song>, onOpen: () -> Unit, onPlay: () -> Unit) {
+    PlaylistListItem(playlist, songs, onPlay, modifier = Modifier.clickable(onClick = onOpen))
+}
+
+@Composable
+private fun PlaylistCard(playlist: Playlist, songs: List<Song>, onOpen: () -> Unit, onPlay: () -> Unit) {
     Card(onClick = onOpen, modifier = CARD_MODIFIER) {
-        ListItem(
-            leadingContent = { RotatingRoundedArt(arts) },
-            headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(songCount(songs.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-            trailingContent = { if (songs.isNotEmpty()) TextButton(onClick = onPlay) { Text("▶") } },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
+        PlaylistListItem(playlist, songs, onPlay, transparent = true)
     }
 }
 
