@@ -296,21 +296,6 @@ fun SongEditorScreen(
         fieldState = TextFieldValue(next, TextRange(pos))
     }
 
-    fun deleteCurrentLine() {
-        if (content.isEmpty()) return
-        val cursor = selectionStart.coerceIn(0, content.length)
-        val lineStart = content.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0))
-            .let { if (it < 0 || cursor == 0) 0 else it + 1 }
-        val lineEnd = content.indexOf('\n', cursor).let { if (it < 0) content.length else it }
-        val next = when {
-            lineEnd < content.length -> content.removeRange(lineStart, lineEnd + 1)
-            lineStart > 0 -> content.removeRange(lineStart - 1, lineEnd)
-            else -> ""
-        }
-        val newCursor = lineStart.coerceAtMost(next.length)
-        applyContentChange(next, newCursor)
-    }
-
     LaunchedEffect(selectionEnd, imeBottom, textLayout) {
         val layout = textLayout ?: return@LaunchedEffect
         val safePos = selectionEnd.coerceIn(0, content.length)
@@ -490,7 +475,6 @@ fun SongEditorScreen(
                         if (transposeOffset % 12 != 0) {
                             TextButton(onClick = { transpose(-transposeOffset) }) { Text("Restaurar") }
                         }
-                        TextButton(onClick = ::deleteCurrentLine, enabled = content.isNotEmpty()) { Text("− Linha") }
                         TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(11) }) { Text("A−") }
                         TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(24) }) { Text("A+") }
                     }
