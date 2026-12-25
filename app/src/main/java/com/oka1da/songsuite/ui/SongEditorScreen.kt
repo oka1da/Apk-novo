@@ -76,9 +76,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -146,7 +149,10 @@ private fun findChordAt(content: String, cursor: Int): ChordSpan? {
     return null
 }
 
-private class ChordEditorTransformation(private val lyricColor: Color) : VisualTransformation {
+private class ChordEditorTransformation(
+    private val lyricColor: Color,
+    private val focusedChord: TextRange?,
+) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val highlighted = buildAnnotatedString {
             val lines = text.text.split('\n')
@@ -162,6 +168,21 @@ private class ChordEditorTransformation(private val lyricColor: Color) : VisualT
                     else -> {
                         withStyle(SpanStyle(color = lyricColor)) { append(line) }
                     }
+                }
+            }
+            if (focusedChord != null) {
+                val s = focusedChord.start.coerceIn(0, text.text.length)
+                val e = focusedChord.end.coerceIn(s, text.text.length)
+                if (e > s) {
+                    addStyle(
+                        SpanStyle(
+                            background = HIGHLIGHT_ORANGE.copy(alpha = 0.25f),
+                            color = HIGHLIGHT_ORANGE,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        s,
+                        e,
+                    )
                 }
             }
         }
@@ -187,9 +208,10 @@ fun SongEditorScreen(
     var notes by rememberSaveable { mutableStateOf(initial.notes) }
     var duration by rememberSaveable { mutableStateOf(initial.duration) }
     var refUrl by rememberSaveable { mutableStateOf(initial.refUrl) }
-    var content by rememberSaveable { mutableStateOf(initial.content) }
-    var selectionStart by rememberSaveable { mutableIntStateOf(0) }
-    var selectionEnd by rememberSaveable { mutableIntStateOf(0) }
+    var fieldState by remember { mutableStateOf(TextFieldValue(initial.content)) }
+    val content = fieldState.text
+    val selectionStart = fieldState.selection.start
+    val selectionEnd = fieldState.selection.end
     var editorFontSize by rememberSaveable { mutableIntStateOf(15) }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
@@ -225,18 +247,20 @@ fun SongEditorScreen(
     }
 
     fun applyContentChange(next: String, cursor: Int? = null, recordUndo: Boolean = true) {
-        if (next == content) return
+        if (next == content) {
+            if (cursor != null) {
+                val safe = cursor.coerceIn(0, next.length)
+                fieldState = fieldState.copy(selection = TextRange(safe))
+            }
+            return
+        }
         if (recordUndo) {
             undoStack.add(content)
             if (undoStack.size > 40) undoStack.removeAt(0)
             redoStack.clear()
         }
-        content = next
-        if (cursor != null) {
-            val safe = cursor.coerceIn(0, next.length)
-            selectionStart = safe
-            selectionEnd = safe
-        }
+        val targetCursor = (cursor ?: selectionStart).coerceIn(0, next.length)
+        fieldState = TextFieldValue(next, TextRange(targetCursor))
     }
 
     fun insertAtCursor(snippet: String) {
@@ -256,19 +280,15 @@ fun SongEditorScreen(
     fun undo() {
         val prev = undoStack.removeLastOrNull() ?: return
         redoStack.add(content)
-        content = prev
         val pos = prev.length.coerceAtMost(selectionStart)
-        selectionStart = pos
-        selectionEnd = pos
+        fieldState = TextFieldValue(prev, TextRange(pos))
     }
 
     fun redo() {
         val next = redoStack.removeLastOrNull() ?: return
         undoStack.add(content)
-        content = next
         val pos = next.length.coerceAtMost(selectionStart)
-        selectionStart = pos
-        selectionEnd = pos
+        fieldState = TextFieldValue(next, TextRange(pos))
     }
 
     fun transpose(semitones: Int) {
@@ -378,14 +398,12 @@ fun SongEditorScreen(
         applyContentChange(next, span.start.coerceAtMost(next.length))
     }
     val lyricColor = MaterialTheme.colorScheme.onSurface
-    val visualTransformation = remember(lyricColor) { ChordEditorTransformation(lyricColor) }
-    val fieldValue = TextFieldValue(
-        text = content,
-        selection = TextRange(
-            selectionStart.coerceIn(0, content.length),
-            selectionEnd.coerceIn(0, content.length),
-        ),
-    )
+    val focusedChordRange = if (editorFocused && clickedChord != null) {
+        TextRange(clickedChord.start, clickedChord.end)
+    } else null
+    val visualTransformation = remember(lyricColor, focusedChordRange) {
+        ChordEditorTransformation(lyricColor, focusedChordRange)
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
@@ -513,17 +531,28 @@ fun SongEditorScreen(
                 )
             }
         } else {
-            // Tela cheia clicável em qualquer área; bloco centralizado com margem lateral pequena (12.dp)
+            // Tela cheia clicável em qualquer área (inclusive até o fim da linha de acordes); bloco centralizado com margem lateral de 12.dp
+            val hPadPx = with(density) { 12.dp.toPx() }
+            val vPadPx = with(density) { 14.dp.toPx() }
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        editorFocus.requestFocus()
-                        keyboard?.show()
+                    .pointerInput(content, textLayout) {
+                        detectTapGestures { tap ->
+                            editorFocus.requestFocus()
+                            keyboard?.show()
+                            val layout = textLayout ?: return@detectTapGestures
+                            val localX = (tap.x + hScroll.value - fieldOffsetInViewport.first - hPadPx).coerceAtLeast(0f)
+                            val localY = (tap.y + vScroll.value - fieldOffsetInViewport.second - vPadPx).coerceAtLeast(0f)
+                            val line = layout.getLineForVerticalPosition(localY)
+                            val offset = when {
+                                localX > layout.getLineRight(line) -> layout.getLineEnd(line, visibleEnd = true)
+                                localX < layout.getLineLeft(line) -> layout.getLineStart(line)
+                                else -> layout.getOffsetForPosition(Offset(localX, localY))
+                            }
+                            fieldState = fieldState.copy(selection = TextRange(offset))
+                        }
                     },
             ) {
                 val minAreaWidth = (maxWidth - 24.dp).coerceAtLeast(240.dp)
@@ -540,13 +569,15 @@ fun SongEditorScreen(
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         BasicTextField(
-                            value = fieldValue,
+                            value = fieldState,
                             onValueChange = { updated ->
-                                selectionStart = updated.selection.start
-                                selectionEnd = updated.selection.end
-                                if (updated.text != content) {
-                                    applyContentChange(updated.text)
+                                val prevText = fieldState.text
+                                if (updated.text != prevText) {
+                                    undoStack.add(prevText)
+                                    if (undoStack.size > 40) undoStack.removeAt(0)
+                                    redoStack.clear()
                                 }
+                                fieldState = updated
                             },
                             onTextLayout = { textLayout = it },
                             modifier = Modifier
