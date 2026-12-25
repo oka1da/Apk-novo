@@ -48,7 +48,7 @@ Consulte [FIREBASE_SETUP.md](FIREBASE_SETUP.md) para criar o projeto, cadastrar 
 
 ## Conta, preferências e backup
 
-O dock Início abre a pílula Todas. O ícone da conta aparece apenas nessa tela; o menu da conta mostra o status do backup e a restauração. Consulte [DRIVE_BACKUP_SETUP.md](DRIVE_BACKUP_SETUP.md) para ativar a API Drive e validar o consentimento em aparelho.
+O dock Início abre a página inicial de resumo. A primeira pílula é Todas; a página inicial não é uma pílula. O ícone da conta aparece apenas na página inicial; o menu da conta mostra o status do backup e a restauração. Consulte [DRIVE_BACKUP_SETUP.md](DRIVE_BACKUP_SETUP.md) para ativar a API Drive e validar o consentimento em aparelho.
 
 ## Entrada e permissões
 
