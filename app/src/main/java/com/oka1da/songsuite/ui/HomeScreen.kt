@@ -2,6 +2,7 @@ package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
@@ -95,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import com.oka1da.songsuite.data.Library
 import com.oka1da.songsuite.data.Playlist
 import com.oka1da.songsuite.data.Song
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import java.text.Normalizer
@@ -432,7 +434,7 @@ fun HomeScreen(
                                         items(orderedPlaylists, key = { "pl:${it.id}" }) { playlist ->
                                             PlaylistCard(
                                                 playlist,
-                                                library.songsOf(playlist).size,
+                                                library.songsOf(playlist),
                                                 onOpen = { onOpenPlaylist(playlist) },
                                                 onPlay = { onPlayPlaylist(playlist) },
                                             )
@@ -471,7 +473,7 @@ fun HomeScreen(
                                         items(foundLists, key = { "pl:${it.id}" }) { playlist ->
                                             PlaylistCard(
                                                 playlist,
-                                                library.songsOf(playlist).size,
+                                                library.songsOf(playlist),
                                                 onOpen = { onOpenPlaylist(playlist) },
                                                 onPlay = { onPlayPlaylist(playlist) },
                                             )
@@ -517,7 +519,7 @@ fun HomeScreen(
                                         items(playlists) { playlist ->
                                             PlaylistCard(
                                                 playlist,
-                                                library.songsOf(playlist).size,
+                                                library.songsOf(playlist),
                                                 onOpen = {
                                                     recentSearches.add(query)
                                                     onOpenPlaylist(playlist)
@@ -795,12 +797,58 @@ internal fun SongRow(song: Song, showArt: Boolean = false, onClick: () -> Unit) 
 }
 
 @Composable
-private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onPlay: () -> Unit) {
+private fun RotatingRoundedArt(arts: List<String>) {
+    if (arts.size <= 1) {
+        RoundedArt(arts.firstOrNull().orEmpty())
+        return
+    }
+    var index by remember(arts) { mutableIntStateOf(0) }
+    LaunchedEffect(arts) {
+        while (true) {
+            delay(4000)
+            index = (index + 1) % arts.size
+        }
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.size(44.dp),
+    ) {
+        Crossfade(
+            targetState = arts[index],
+            animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+            label = "PlaylistArtCrossfade",
+        ) { url ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    AppIcons.Note,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().clip(shape),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistCard(playlist: Playlist, songs: List<Song>, onOpen: () -> Unit, onPlay: () -> Unit) {
+    val arts = remember(songs) {
+        songs.mapNotNull { it.coverUrl.ifBlank { it.artistImageUrl }.ifBlank { null } }.distinct()
+    }
     Card(onClick = onOpen, modifier = CARD_MODIFIER) {
         ListItem(
+            leadingContent = { RotatingRoundedArt(arts) },
             headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(songCount(count), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-            trailingContent = { if (count > 0) TextButton(onClick = onPlay) { Text("▶") } },
+            supportingContent = { Text(songCount(songs.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            trailingContent = { if (songs.isNotEmpty()) TextButton(onClick = onPlay) { Text("▶") } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }
@@ -913,7 +961,7 @@ private fun StartOverview(
             header("Meus setlists", library.playlists.size)
             nextIndex += 1
             items(visiblePlaylists, key = { "overview:${it.id}" }) { playlist ->
-                PlaylistCard(playlist, library.songsOf(playlist).size, { onPlaylist(playlist) }, { onPlayPlaylist(playlist) })
+                PlaylistCard(playlist, library.songsOf(playlist), { onPlaylist(playlist) }, { onPlayPlaylist(playlist) })
             }
             nextIndex += visiblePlaylists.size
             if (library.playlists.size > 4 || expandedPlaylists) nextIndex += 1
