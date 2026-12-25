@@ -1853,19 +1853,46 @@ fun ReaderScreen(
                             .clickable(enabled = false) {},
                     ) {
                         Box(Modifier.fillMaxWidth()) {
-                            IconButton(
-                                onClick = { inspectingChord = null },
+                            val hasSavedOverride = (target.occurrenceKey != null && occurrenceVoicings.containsKey(target.occurrenceKey)) ||
+                                ((selectedVoicings[chord] ?: 0) != 0)
+                            Row(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(34.dp),
+                                    .padding(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    AppIcons.Close,
-                                    contentDescription = "Fechar",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                if (safeIdx > 0 || hasSavedOverride) {
+                                    IconButton(
+                                        onClick = {
+                                            browseIdx = 0
+                                            if (target.occurrenceKey != null) {
+                                                occurrenceVoicings = occurrenceVoicings - target.occurrenceKey
+                                            }
+                                            if (applyToAll || target.occurrenceKey == null) {
+                                                selectedVoicings = selectedVoicings - chord
+                                            }
+                                        },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            AppIcons.Undo,
+                                            contentDescription = "Voltar à primeira forma",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { inspectingChord = null },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        AppIcons.Close,
+                                        contentDescription = "Fechar",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
 
                             Column(
