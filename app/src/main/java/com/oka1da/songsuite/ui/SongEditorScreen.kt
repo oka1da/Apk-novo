@@ -4,6 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +39,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +59,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -156,7 +163,8 @@ fun SongEditorScreen(
         )
     }
 
-    var editorFontSize by rememberSaveable { mutableIntStateOf(16) }
+    var editorFontSizeFloat by rememberSaveable { mutableFloatStateOf(16f) }
+    val editorFontSize = editorFontSizeFloat.toInt().coerceIn(11, 21)
     var transposeOffset by rememberSaveable { mutableIntStateOf(0) }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
@@ -462,8 +470,6 @@ fun SongEditorScreen(
                         if (transposeOffset % 12 != 0) {
                             TextButton(onClick = { transpose(-transposeOffset) }) { Text("Restaurar") }
                         }
-                        TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(11) }) { Text("A−") }
-                        TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(24) }) { Text("A+") }
                     }
                 }
             }
@@ -474,6 +480,7 @@ fun SongEditorScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .pinchZoom { zoom -> editorFontSizeFloat = (editorFontSizeFloat * zoom).coerceIn(11f, 21f) }
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 contentAlignment = Alignment.TopCenter,
@@ -498,7 +505,8 @@ fun SongEditorScreen(
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .pinchZoom { zoom -> editorFontSizeFloat = (editorFontSizeFloat * zoom).coerceIn(11f, 21f) },
             ) {
                 val hPadDp = 16.dp
                 val vPadDp = 14.dp
@@ -681,7 +689,7 @@ fun SongEditorScreen(
                     }
 
                     if (chordBalloonOpen || replacingChord != null) {
-                        var balloonHeight by remember { mutableIntStateOf(with(density) { 86.dp.roundToPx() }) }
+                        var balloonHeight by remember { mutableIntStateOf(with(density) { 104.dp.roundToPx() }) }
                         val y = placeBelowOrAbove(balloonHeight)
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -694,59 +702,84 @@ fun SongEditorScreen(
                                 .offset { IntOffset(0, y) }
                                 .onGloballyPositioned { balloonHeight = it.size.height },
                         ) {
-                            FlowRow(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                maxLines = 2,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                usedChords.forEach { chord ->
+                            Column(Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 10.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (replacingChord != null) "Substituir acorde" else "Inserir acorde",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = { dismissChordOverlays() },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            AppIcons.Close,
+                                            contentDescription = "Fechar",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                                FlowRow(
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    maxLines = 2,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    usedChords.forEach { chord ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.clip(CircleShape).clickable {
+                                                val targetReplace = replacingChord
+                                                when {
+                                                    targetReplace != null -> replaceChordSelection(targetReplace, chord)
+                                                    activeTarget != null -> insertChordAtTarget(activeTarget, chord)
+                                                }
+                                            },
+                                        ) {
+                                            Text(
+                                                chord,
+                                                color = HIGHLIGHT_ORANGE,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                            )
+                                        }
+                                    }
                                     Surface(
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                                         modifier = Modifier.clip(CircleShape).clickable {
-                                            val targetReplace = replacingChord
-                                            when {
-                                                targetReplace != null -> replaceChordSelection(targetReplace, chord)
-                                                activeTarget != null -> insertChordAtTarget(activeTarget, chord)
+                                            customChordText = ""
+                                            if (replacingChord != null) {
+                                                customChordPromptReplace = replacingChord
+                                                customChordPromptTarget = null
+                                            } else if (activeTarget != null) {
+                                                customChordPromptTarget = activeTarget
+                                                customChordPromptReplace = null
                                             }
                                         },
                                     ) {
                                         Text(
-                                            chord,
-                                            color = HIGHLIGHT_ORANGE,
-                                            fontWeight = FontWeight.Bold,
+                                            "+ Outro",
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Medium,
                                             fontSize = 13.sp,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                         )
                                     }
                                 }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                                    modifier = Modifier.clip(CircleShape).clickable {
-                                        customChordText = ""
-                                        if (replacingChord != null) {
-                                            customChordPromptReplace = replacingChord
-                                            customChordPromptTarget = null
-                                        } else if (activeTarget != null) {
-                                            customChordPromptTarget = activeTarget
-                                            customChordPromptReplace = null
-                                        }
-                                    },
-                                ) {
-                                    Text(
-                                        "+ Outro",
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    )
-                                }
                             }
                         }
                     } else if (activeSel != null) {
-                        var barWidth by remember { mutableIntStateOf(with(density) { 232.dp.roundToPx() }) }
+                        var barWidth by remember { mutableIntStateOf(with(density) { 268.dp.roundToPx() }) }
                         var barHeight by remember { mutableIntStateOf(with(density) { 46.dp.roundToPx() }) }
                         val x = (anchorScreenX - barWidth / 2)
                             .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - barWidth - 12).coerceAtLeast(12))
@@ -803,24 +836,81 @@ fun SongEditorScreen(
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
+                                IconButton(onClick = { dismissChordOverlays() }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        AppIcons.Close,
+                                        contentDescription = "Fechar",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
                             }
                         }
                     } else if (activeTarget != null) {
-                        val btnSize = with(density) { 36.dp.roundToPx() }
-                        val x = (anchorScreenX - btnSize / 2)
-                            .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - btnSize - 12).coerceAtLeast(12))
-                        val y = placeBelowOrAbove(btnSize)
+                        var pillWidth by remember { mutableIntStateOf(with(density) { 104.dp.roundToPx() }) }
+                        var pillHeight by remember { mutableIntStateOf(with(density) { 36.dp.roundToPx() }) }
+                        val x = (anchorScreenX - pillWidth / 2)
+                            .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - pillWidth - 12).coerceAtLeast(12))
+                        val y = placeBelowOrAbove(pillHeight)
+                        val currentActiveTarget by rememberUpdatedState(activeTarget)
+                        val currentLines by rememberUpdatedState(lines)
+                        val currentSpaceW by rememberUpdatedState(spaceWidthPx)
+                        val currentMaxC by rememberUpdatedState(maxCols)
+                        val currentUsableW by rememberUpdatedState(usableWidthPx)
                         Surface(
                             onClick = { chordBalloonOpen = true },
                             shape = CircleShape,
-                            color = HIGHLIGHT_ORANGE,
-                            shadowElevation = 6.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.2.dp, HIGHLIGHT_ORANGE.copy(alpha = 0.75f)),
+                            shadowElevation = 8.dp,
                             modifier = Modifier
                                 .offset { IntOffset(x, y) }
-                                .size(36.dp),
+                                .onGloballyPositioned {
+                                    pillWidth = it.size.width
+                                    pillHeight = it.size.height
+                                }
+                                .pointerInput(activeTarget.lineIndex) {
+                                    detectHorizontalDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        val cur = currentActiveTarget
+                                        val nextTapX = (cur.tapX + dragAmount).coerceIn(0f, currentUsableW)
+                                        val text = currentLines.getOrNull(cur.lineIndex).orEmpty()
+                                        val trimmed = text.trimEnd(' ')
+                                        val layout = lineLayouts[cur.lineIndex]
+                                        val layoutLen = layout?.layoutInput?.text?.length ?: 0
+                                        val nextCol = when {
+                                            trimmed.isEmpty() -> (nextTapX / currentSpaceW).toInt()
+                                            layout != null && trimmed.length <= layoutLen -> {
+                                                val lastRight = layout.getBoundingBox(trimmed.length - 1).right
+                                                if (nextTapX <= lastRight) {
+                                                    layout.getOffsetForPosition(Offset(nextTapX.coerceAtLeast(0f), 0f)).coerceIn(0, trimmed.length)
+                                                } else {
+                                                    trimmed.length + ((nextTapX - lastRight) / currentSpaceW).toInt().coerceAtLeast(1)
+                                                }
+                                            }
+                                            else -> (nextTapX / currentSpaceW).toInt()
+                                        }.coerceIn(0, currentMaxC)
+                                        chordTarget = cur.copy(col = nextCol, tapX = nextTapX)
+                                    }
+                                },
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(AppIcons.Plus, contentDescription = "Inserir acorde", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    AppIcons.Plus,
+                                    contentDescription = "Inserir acorde",
+                                    tint = HIGHLIGHT_ORANGE,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    "Acorde",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
                             }
                         }
                     }
@@ -875,8 +965,23 @@ fun SongEditorScreen(
                 }
                 Field("Nota rápida", notes, KeyboardCapitalization.Sentences) { notes = it.take(140) }
                 Field("Link de referência", refUrl, type = KeyboardType.Uri) { refUrl = it }
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = { showDetails = false },
+                    enabled = title.isNotBlank() && artist.isNotBlank(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = HIGHLIGHT_ORANGE,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Text("Salvar dados", fontWeight = FontWeight.Bold)
+                }
                 if (song != null) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     TextButton(
                         onClick = {
                             showDetails = false
@@ -1030,24 +1135,32 @@ private fun ChordAreaRow(
             }
             .drawBehind {
                 if (activeTarget != null) {
-                    val boxW = 28.dp.toPx()
+                    val boxW = 30.dp.toPx()
                     val clampedX = activeTarget.tapX.coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
-                    val padV = 1.dp.toPx()
+                    val padV = 1.5.dp.toPx()
                     val rectTopLeft = Offset(clampedX, padV)
                     val rectSize = Size(boxW, (size.height - padV * 2).coerceAtLeast(4f))
-                    val radius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
                     drawRoundRect(
-                        color = HIGHLIGHT_ORANGE.copy(alpha = 0.18f),
+                        color = HIGHLIGHT_ORANGE.copy(alpha = 0.14f),
                         topLeft = rectTopLeft,
                         size = rectSize,
                         cornerRadius = radius,
                     )
                     drawRoundRect(
-                        color = HIGHLIGHT_ORANGE.copy(alpha = 0.78f),
+                        color = HIGHLIGHT_ORANGE.copy(alpha = 0.55f),
                         topLeft = rectTopLeft,
                         size = rectSize,
                         cornerRadius = radius,
-                        style = Stroke(width = 1.2.dp.toPx()),
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                    val barW = boxW * 0.48f
+                    val barH = 2.dp.toPx()
+                    drawRoundRect(
+                        color = HIGHLIGHT_ORANGE,
+                        topLeft = Offset(clampedX + (boxW - barW) / 2f, size.height - padV - barH - 1.dp.toPx()),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(barH, barH),
                     )
                 }
             }
@@ -1307,5 +1420,21 @@ private fun <T> Picker(label: String, value: T, options: List<T>, labelOf: (T) -
                 })
             }
         }
+    }
+}
+
+private fun Modifier.pinchZoom(onZoom: (Float) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.count { it.pressed } >= 2) {
+                val zoom = event.calculateZoom()
+                if (zoom != 1f) {
+                    onZoom(zoom)
+                    event.changes.forEach { it.consume() }
+                }
+            }
+        } while (event.changes.any { it.pressed })
     }
 }
