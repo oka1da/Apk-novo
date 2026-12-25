@@ -649,18 +649,17 @@ fun HomeScreen(
             onDismissRequest = { contextSongId = null },
             sheetState = sheetState,
             dragHandle = null,
-            shape = RectangleShape,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
         ) {
             BackHandler { contextSongId = null }
             Column(
                 Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
+                    .fillMaxWidth()
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 8.dp, bottom = 24.dp),
+                    .padding(top = 8.dp, bottom = 16.dp),
             ) {
                 ListItem(
                     leadingContent = { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) },
@@ -733,18 +732,17 @@ fun HomeScreen(
             onDismissRequest = { contextPlaylistId = null },
             sheetState = sheetState,
             dragHandle = null,
-            shape = RectangleShape,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
         ) {
             BackHandler { contextPlaylistId = null }
             Column(
                 Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
+                    .fillMaxWidth()
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 8.dp, bottom = 24.dp),
+                    .padding(top = 8.dp, bottom = 16.dp),
             ) {
                 ListItem(
                     leadingContent = {
@@ -809,18 +807,17 @@ fun HomeScreen(
             onDismissRequest = { pickingPlaylistSongId = null },
             sheetState = sheetState,
             dragHandle = null,
-            shape = RectangleShape,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
         ) {
             BackHandler { pickingPlaylistSongId = null }
             Column(
                 Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
+                    .fillMaxWidth()
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 8.dp, bottom = 24.dp),
+                    .padding(top = 8.dp, bottom = 16.dp),
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
