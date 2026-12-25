@@ -17,8 +17,8 @@ android {
         minSdk = 26
         targetSdk = 37
         // Acima da versão do app Capacitor (46) para permitir a substituição no futuro
-        versionCode = 138
-        versionName = "2.3.30"
+        versionCode = 139
+        versionName = "2.3.31"
     }
 
     signingConfigs.getByName("debug") {
