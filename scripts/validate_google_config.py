@@ -30,11 +30,18 @@ def validate_config(config, sha1, web_client_id=""):
     web = [c for c in oauth if c.get("client_type") == 3 and c.get("client_id", "").endswith(".apps.googleusercontent.com")]
     if not web:
         raise ValueError("Falta o Client ID OAuth Web (client_type: 3). Habilite Google no Firebase Authentication e baixe novamente google-services.json; ou configure a variável SONGSUITE_GOOGLE_WEB_CLIENT_ID com o cliente Web do mesmo projeto.")
-    android = [c.get("android_info", {}) for c in oauth if c.get("client_type") == 1]
-    if not any(c.get("package_name") == PACKAGE and
-               c.get("certificate_hash", "").replace(":", "").lower() == sha1.lower() for c in android):
-        raise ValueError("O JSON não contém um cliente OAuth Android para o certificado desta build. Cadastre o SHA-1 exibido no Firebase/Google Cloud e baixe novamente google-services.json.")
     return config
+
+
+def has_android_certificate(config, sha1):
+    # The downloaded JSON is a snapshot, not the live Google OAuth registry.
+    return any(
+        oauth.get("client_type") == 1
+        and oauth.get("android_info", {}).get("package_name") == PACKAGE
+        and oauth.get("android_info", {}).get("certificate_hash", "").replace(":", "").lower() == sha1.lower()
+        for client in config.get("client", [])
+        for oauth in client.get("oauth_client", [])
+    )
 
 
 def main():
@@ -62,8 +69,10 @@ def main():
     except (ValueError, KeyError) as error:
         print(f"::error::{error}")
         raise SystemExit(1)
+    if not has_android_certificate(config, sha1):
+        print("::warning::O JSON não lista o certificado desta build. Confira no Google Cloud/Firebase o cadastro OAuth Android do pacote e SHA-1 exibidos no resumo. O Google valida esse cadastro durante o login.")
     args.config.write_text(json.dumps(config))
-    print("Firebase e OAuth: pacote, Client ID Web e certificado Android validados.")
+    print("Firebase e OAuth: pacote e Client ID Web validados; certificado de assinatura informado no resumo.")
 
 
 if __name__ == "__main__":

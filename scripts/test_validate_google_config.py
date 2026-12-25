@@ -1,5 +1,5 @@
 import unittest
-from validate_google_config import PACKAGE, validate_config
+from validate_google_config import PACKAGE, validate_config, has_android_certificate
 
 
 class GoogleConfigTest(unittest.TestCase):
@@ -23,9 +23,15 @@ class GoogleConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Falta o Client ID OAuth Web"):
             validate_config(self.config([self.android()]), "abcdef")
 
-    def test_wrong_signing_certificate_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "certificado desta build"):
-            validate_config(self.config([self.android(), self.web()]), "000000")
+    def test_certificate_metadata_detects_match_and_mismatch(self):
+        value = self.config([self.android(), self.web()])
+        self.assertTrue(has_android_certificate(value, "abcdef"))
+        self.assertFalse(has_android_certificate(value, "000000"))
+
+    def test_stale_certificate_metadata_does_not_block_valid_firebase_config(self):
+        value = self.config([self.web()])
+        self.assertEqual(validate_config(value, "abcdef"), value)
+        self.assertFalse(has_android_certificate(value, "abcdef"))
 
     def test_wrong_package_is_rejected(self):
         value = self.config([self.android(), self.web()])

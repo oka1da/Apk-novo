@@ -72,6 +72,8 @@ O novo pacote instala como outro aplicativo e não acessa o armazenamento privad
 
 O aviso de login indisponível indica que o APK não recebeu um `default_web_client_id` válido ou não inicializou o Firebase. Cadastrar secrets não atualiza APKs já instalados: gere e instale uma nova build.
 
-O workflow agora valida o pacote, a presença do cliente Web e a correspondência do certificado da build com o cliente OAuth Android do JSON. Os SHA reais aparecem no resumo do Actions. O cadastro deve usar esses SHA, pois uma chave diferente gera outro certificado.
+O workflow agora valida o pacote, a presença do cliente Web e informa se o certificado da build consta nos metadados OAuth Android do JSON. Os SHA reais aparecem no resumo do Actions. O cadastro deve usar esses SHA, pois uma chave diferente gera outro certificado.
 
 Se o JSON não contiver o cliente Web, habilite o provedor Google no Firebase e baixe o arquivo novamente. Como alternativa, cadastre em **GitHub → Settings → Secrets and variables → Actions → Variables** a variável `SONGSUITE_GOOGLE_WEB_CLIENT_ID`, com o Client ID do tipo **Aplicativo da Web**, do mesmo projeto. O workflow inclui esse identificador público no arquivo de configuração da build. Isso não substitui o cadastro correto do cliente Android e do SHA.
+
+O Client ID Web informado pelo proprietário está configurado como valor público padrão no workflow; a variável `SONGSUITE_GOOGLE_WEB_CLIENT_ID` pode substituí-lo. A divergência de certificados no JSON gera um aviso, pois esse arquivo pode estar desatualizado em relação ao cadastro no Cloud. Ela não prova que o cadastro online esteja incorreto. O login permanece sujeito à validação do Google e Firebase; nenhuma verificação de token é dispensada.
