@@ -480,27 +480,34 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
         map
     }
 
-    val canvasWidth = if (stringCount == 6) 62.dp else 52.dp
+    val canvasWidth = when {
+        stringCount == 6 && startFret > 1 -> 68.dp
+        stringCount == 6 -> 62.dp
+        startFret > 1 -> 58.dp
+        else -> 52.dp
+    }
     Canvas(Modifier.size(width = canvasWidth, height = 66.dp)) {
         val topPad = 12.dp.toPx()
         val bottomPad = 5.dp.toPx()
-        val leftPad = if (startFret > 1) 14.dp.toPx() else 7.dp.toPx()
+        val barH = 8.2.dp.toPx()
+        val leftPad = if (startFret > 1) 19.dp.toPx() else 7.dp.toPx()
         val rightPad = 7.dp.toPx()
         val gridW = size.width - leftPad - rightPad
         val gridH = size.height - topPad - bottomPad
         val colStep = gridW / (stringCount - 1).coerceAtLeast(1).toFloat()
         val rowStep = gridH / 4f
 
-        // Indicação da casa inicial (ex.: 3ª) quando acima da 4ª casa
+        // Indicação da casa inicial (ex.: 4ª) com folga à esquerda da pestana
         if (startFret > 1) {
             val labelLayout = textMeasurer.measure(
                 text = "${startFret}ª",
                 style = TextStyle(color = fretLabelColor, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold),
             )
+            val labelRightEdge = leftPad - barH / 2f - 2.5.dp.toPx()
             drawText(
                 textLayoutResult = labelLayout,
                 topLeft = Offset(
-                    (leftPad - labelLayout.size.width - 2.dp.toPx()).coerceAtLeast(0f),
+                    (labelRightEdge - labelLayout.size.width).coerceAtLeast(0f),
                     topPad + rowStep * 0.5f - labelLayout.size.height / 2f,
                 ),
             )
@@ -524,7 +531,6 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
             val rel = barreFretVal - startFret + 1
             if (rel in 1..4) {
                 val cy = topPad + (rel - 0.5f) * rowStep
-                val barH = 8.2.dp.toPx()
                 val x1 = leftPad + barreRange.first * colStep - barH / 2f
                 val x2 = leftPad + barreRange.last * colStep + barH / 2f
                 drawRoundRect(
@@ -632,7 +638,7 @@ private fun PianoChordDiagram(chord: String) {
 private fun ChordDiagram(chord: String, instrument: ReaderInstrument) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(if (instrument == ReaderInstrument.Teclado) 70.dp else 64.dp),
+        modifier = Modifier.width(70.dp),
     ) {
         Text(
             chord,
