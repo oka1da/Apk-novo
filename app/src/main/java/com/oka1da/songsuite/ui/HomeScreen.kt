@@ -37,8 +37,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,6 +53,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -626,8 +630,14 @@ fun HomeScreen(
     library.song(contextSongId)?.let { song ->
         val isFav = song.id in library.favorites
         val inQueue = song.id in library.quickQueue
-        ModalBottomSheet(onDismissRequest = { contextSongId = null }) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { contextSongId = null },
+            sheetState = sheetState,
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        ) {
+            BackHandler { contextSongId = null }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
                 ListItem(
                     leadingContent = { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) },
                     headlineContent = { Text(song.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -638,6 +648,11 @@ fun HomeScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    },
+                    trailingContent = {
+                        IconButton(onClick = { contextSongId = null }) {
+                            Icon(AppIcons.Close, contentDescription = "Fechar")
+                        }
                     },
                 )
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -689,14 +704,25 @@ fun HomeScreen(
 
     library.playlists.firstOrNull { it.id == contextPlaylistId }?.let { playlist ->
         val songs = library.songsOf(playlist)
-        ModalBottomSheet(onDismissRequest = { contextPlaylistId = null }) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { contextPlaylistId = null },
+            sheetState = sheetState,
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        ) {
+            BackHandler { contextPlaylistId = null }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
                 ListItem(
                     leadingContent = {
                         RotatingRoundedArt(songs.mapNotNull { it.coverUrl.ifBlank { it.artistImageUrl }.ifBlank { null } }.distinct())
                     },
                     headlineContent = { Text(playlist.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(songCount(songs.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailingContent = {
+                        IconButton(onClick = { contextPlaylistId = null }) {
+                            Icon(AppIcons.Close, contentDescription = "Fechar")
+                        }
+                    },
                 )
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 if (songs.isNotEmpty()) {
@@ -744,16 +770,30 @@ fun HomeScreen(
     }
 
     library.song(pickingPlaylistSongId)?.let { song ->
-        ModalBottomSheet(onDismissRequest = { pickingPlaylistSongId = null }) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-                Text(
-                    "Adicionar \"${song.title}\" ao setlist",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                )
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { pickingPlaylistSongId = null },
+            sheetState = sheetState,
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        ) {
+            BackHandler { pickingPlaylistSongId = null }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Adicionar \"${song.title}\" ao setlist",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { pickingPlaylistSongId = null }) {
+                        Icon(AppIcons.Close, contentDescription = "Fechar")
+                    }
+                }
                 HorizontalDivider()
                 library.playlists.forEach { playlist ->
                     val plSongs = library.songsOf(playlist)
