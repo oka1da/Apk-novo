@@ -620,6 +620,14 @@ private fun LazyListScope.groups(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 ListItem(
+                    leadingContent = if (pill == "Artista") {
+                        {
+                            val art = members.firstNotNullOfOrNull {
+                                it.artistImageUrl.ifBlank { it.coverUrl }.ifBlank { null }
+                            }.orEmpty()
+                            RoundedArt(art)
+                        }
+                    } else null,
                     headlineContent = { Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(songCount(members.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = { Icon(AppIcons.Chevron, contentDescription = null) },
@@ -631,12 +639,12 @@ private fun LazyListScope.groups(
 }
 
 @Composable
-private fun SongArt(song: Song) {
-    val art = song.coverUrl.ifBlank { song.artistImageUrl }
+private fun RoundedArt(imageUrl: String) {
+    val shape = RoundedCornerShape(10.dp)
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.size(42.dp),
+        modifier = Modifier.size(44.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -645,11 +653,11 @@ private fun SongArt(song: Song) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
-            if (art.isNotBlank()) {
+            if (imageUrl.isNotBlank()) {
                 AsyncImage(
-                    model = art,
+                    model = imageUrl,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                    modifier = Modifier.fillMaxSize().clip(shape),
                     contentScale = ContentScale.Crop,
                 )
             }
@@ -664,7 +672,6 @@ private fun songSubtitle(song: Song): String =
 private fun SongCard(song: Song, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = CARD_MODIFIER) {
         ListItem(
-            leadingContent = { SongArt(song) },
             headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = {
                 Text(songSubtitle(song), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -771,9 +778,11 @@ private fun LazyListScope.songRows(songs: List<Song>, emptyText: String, onOpen:
 }
 
 @Composable
-internal fun SongRow(song: Song, onClick: () -> Unit) {
+internal fun SongRow(song: Song, showArt: Boolean = false, onClick: () -> Unit) {
     ListItem(
-        leadingContent = { SongArt(song) },
+        leadingContent = if (showArt) {
+            { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) }
+        } else null,
         headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(songSubtitle(song), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -931,7 +940,7 @@ private fun StartOverview(
             val visibleRecent = if (expandedRecent) allRecentSongs else allRecentSongs.take(recentLimit)
             header("Últimas tocadas", allRecentSongs.size)
             nextIndex += 1
-            songRows(visibleRecent, "", onSong)
+            items(visibleRecent) { song -> SongRow(song, showArt = true) { onSong(song) } }
             nextIndex += visibleRecent.size
             expandToggle((allRecentSongs.size - recentLimit).coerceAtLeast(0), expandedRecent) {
                 expandedRecent = !expandedRecent
