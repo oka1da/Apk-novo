@@ -1107,12 +1107,10 @@ fun ReaderScreen(
                                     text = highlighted,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 42.dp)
-                                        .horizontalScroll(rememberScrollState()),
+                                        .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 42.dp),
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = effectiveFontSize.sp,
                                     lineHeight = (effectiveFontSize * 1.5f).sp,
-                                    softWrap = false,
                                 )
                                 Box(
                                     Modifier
@@ -1145,12 +1143,10 @@ fun ReaderScreen(
                             text = highlighted,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 4.dp),
                             fontFamily = FontFamily.Monospace,
                             fontSize = effectiveFontSize.sp,
                             lineHeight = (effectiveFontSize * 1.5f).sp,
-                            softWrap = false,
                         )
                     }
                 }
