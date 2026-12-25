@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -55,9 +56,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -197,14 +200,30 @@ fun HomeScreen(
             }
         }
 
+    var pillSearchFocused by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible && pillSearchFocused) {
+            pillSearchFocused = false
+            focus.clearFocus()
+        }
+        imeWasVisible = imeVisible
+    }
+
     fun closeSearch() {
         recentSearches.add(query)
         query = ""
         onSearchingChange(false)
     }
-    BackHandler(enabled = (searching || selectedGroupName != null || tabQuery.isNotEmpty() || pager.currentPage != 0) && !drawerOpen) {
+    BackHandler(enabled = (searching || pillSearchFocused || selectedGroupName != null || tabQuery.isNotEmpty() || pager.currentPage != 0) && !drawerOpen) {
         when {
             searching -> closeSearch()
+            pillSearchFocused -> {
+                pillSearchFocused = false
+                focus.clearFocus()
+            }
             selectedGroupName != null -> { selectedGroupName = null; selectedGroupPill = null }
             tabQuery.isNotEmpty() -> {
                 tabQueries = tabQueries - tabKey
@@ -279,7 +298,12 @@ fun HomeScreen(
                                 PillSearch(
                                     tabQuery,
                                     { tabQueries = if (it.isEmpty()) tabQueries - tabKey else tabQueries + (tabKey to it) },
-                                    Modifier.fillMaxWidth().padding(end = 12.dp).graphicsLayer { alpha = searchAlpha },
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(end = 12.dp)
+                                        .graphicsLayer { alpha = searchAlpha }
+                                        .onFocusChanged { pillSearchFocused = it.isFocused },
+                                    onClear = { pillSearchFocused = false },
                                 )
                             }
                         }
@@ -305,7 +329,7 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        AnimatedVisibility(visible = sortAtTop,
+                        AnimatedVisibility(visible = sortAtTop && !pillSearchFocused,
                             enter = expandHorizontally(tween(450, easing = FastOutSlowInEasing)) + fadeIn(tween(450, easing = FastOutSlowInEasing)),
                             exit = shrinkHorizontally(tween(350, easing = FastOutSlowInEasing)) + fadeOut(tween(300))) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
