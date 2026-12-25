@@ -42,7 +42,7 @@ private const val QUICK_QUEUE = "quick-queue"
 private val DOCK_HEIGHT = 86.dp
 
 @Composable
-fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmail: String, accountPhoto: String?, onSignOut: () -> Unit) {
+fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmail: String, accountPhoto: String?, guest: Boolean = false, onSignOut: () -> Unit) {
     var accountOpen by rememberSaveable { mutableStateOf(false) }
     var homeRequest by rememberSaveable { mutableIntStateOf(0) }
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -171,7 +171,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     onReplace = { viewModel.backupNow(replace = true) },
                     onSettings = { settings -> viewModel.update { it.copy(settings = settings.normalized()) } },
                     onReorderCustom = { from, to -> viewModel.update { it.copy(customTabs = it.customTabs.toMutableList().apply { add(to, removeAt(from)) }) } },
-                    onSignOut = onSignOut, onBack = { accountOpen = false },
+                    onSignOut = onSignOut, onBack = { accountOpen = false }, guest = guest,
                 )
                 editingSong != null -> {
                     key(editingSong) {

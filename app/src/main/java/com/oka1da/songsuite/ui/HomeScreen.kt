@@ -178,7 +178,7 @@ fun HomeScreen(
                         searchFocus,
                         onSearch = { recentSearches.add(query) },
                     )
-                    IconButton(onClick = onOpenAccount, modifier = Modifier.semantics { contentDescription = "Abrir conta Google" }) { AccountAvatar(accountName, accountPhoto) }
+                    IconButton(onClick = onOpenAccount, modifier = Modifier.semantics { contentDescription = if (accountName == "Convidado") "Abrir perfil local" else "Abrir conta Google" }) { AccountAvatar(accountName, accountPhoto) }
                     // Dentro do topBar porque o campo precisa existir antes do foco.
                     // O teclado só abre numa busca nova, não ao voltar de uma música.
                     LaunchedEffect(Unit) { if (query.isEmpty()) searchFocus.requestFocus() }
@@ -198,7 +198,7 @@ fun HomeScreen(
                     },
                     actions = {
                         if (overview) IconButton(onClick = { onSearchingChange(true) }) { Icon(AppIcons.Search, "Pesquisar") }
-                        IconButton(onClick = onOpenAccount, modifier = Modifier.semantics { contentDescription = "Abrir conta Google" }) { AccountAvatar(accountName, accountPhoto) }
+                        IconButton(onClick = onOpenAccount, modifier = Modifier.semantics { contentDescription = if (accountName == "Convidado") "Abrir perfil local" else "Abrir conta Google" }) { AccountAvatar(accountName, accountPhoto) }
                     },
                 )
             }

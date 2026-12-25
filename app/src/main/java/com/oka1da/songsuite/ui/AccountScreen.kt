@@ -37,7 +37,7 @@ internal fun AccountScreen(
     authorizing: Boolean, onAuthorize: () -> Unit, onPause: () -> Unit,
     onBackup: () -> Unit, onRestore: () -> Unit, onReplace: () -> Unit,
     onSettings: (UserSettings) -> Unit, onReorderCustom: (Int, Int) -> Unit,
-    onSignOut: () -> Unit, onBack: () -> Unit,
+    onSignOut: () -> Unit, onBack: () -> Unit, guest: Boolean = false,
 ) {
     var confirmation by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = onBack)
@@ -65,7 +65,7 @@ internal fun AccountScreen(
                 Column(Modifier.weight(1f)) {
                     Text(name.ifBlank { "Sua conta Google" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(email, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Conectado com Google", style = MaterialTheme.typography.labelMedium)
+                    Text(if (guest) "Uso local, sem conta Google" else "Conectado com Google", style = MaterialTheme.typography.labelMedium)
                 }
             }
             Card(Modifier.fillMaxWidth()) {
@@ -81,7 +81,7 @@ internal fun AccountScreen(
                     }
                 }
             }
-            Card(Modifier.fillMaxWidth()) {
+            if (!guest) Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -129,8 +129,8 @@ internal fun AccountScreen(
             if (library.customTabs.isNotEmpty()) Text("Pílulas personalizadas", style = MaterialTheme.typography.titleMedium)
             library.customTabs.forEachIndexed { index, tab -> OrderRow(tab.name, index, library.customTabs.size) { onReorderCustom(index, it) } }
             HorizontalDivider()
-            OutlinedButton(onClick = { confirmation = "signout" }, modifier = Modifier.fillMaxWidth()) { Text("Sair da conta") }
-            Text("O backup é vinculado a esta conta Google. Não substitui a sincronização entre aparelhos; backups existentes são preservados até você decidir restaurar ou substituir.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { confirmation = "signout" }, modifier = Modifier.fillMaxWidth()) { Text(if (guest) "Entrar com Google" else "Sair da conta") }
+            Text(if (guest) "Os dados locais não são enviados ao Drive. Exporte um backup antes de trocar de conta; você pode importá-lo depois." else "O backup é vinculado a esta conta Google. Não substitui a sincronização entre aparelhos; backups existentes são preservados até você decidir restaurar ou substituir.", style = MaterialTheme.typography.bodySmall)
         }
     }
     confirmation?.let { action ->

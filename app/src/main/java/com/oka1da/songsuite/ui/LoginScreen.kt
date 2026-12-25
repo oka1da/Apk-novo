@@ -1,93 +1,92 @@
 package com.oka1da.songsuite.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun LoginScreen(busy: Boolean, configured: Boolean, error: String?, onGoogleSignIn: () -> Unit) {
-    var privacy by remember { mutableStateOf(false) }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Column(
-                Modifier.widthIn(max = 480.dp).fillMaxSize().align(Alignment.Center)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                Spacer(Modifier.height(24.dp))
-                Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFF202D28)) {
-                    Icon(AppIcons.Note, null, Modifier.padding(24.dp).size(48.dp), tint = Color(0xFF9BE7BF))
+fun LoginScreen(busy: Boolean, configured: Boolean, error: String?, onGoogleSignIn: () -> Unit, onLater: () -> Unit) {
+    Surface(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp)) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Símbolo temporário até a criação da marca definitiva.
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Icon(AppIcons.Note, "Símbolo provisório do SongSuite", Modifier.padding(26.dp).size(48.dp))
                 }
-                Text("SONGSUITE", style = MaterialTheme.typography.labelLarge, color = Color(0xFF9BE7BF))
-                Text("Seu repertório.\nSeu próximo palco.", style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text("Entre na sua conta para organizar cifras, preparar setlists e ter sua música sempre à mão.",
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center)
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Bem-vindo ao SongSuite", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text("Use sua conta Google para entrar com segurança, sem criar outra senha.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(
-                            onClick = onGoogleSignIn,
-                            enabled = !busy && configured,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F)),
-                        ) {
-                            if (busy) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color(0xFF1F1F1F))
-                                Spacer(Modifier.width(12.dp))
-                            }
-                            Text(if (busy) "Entrando…" else "Continuar com o Google", fontWeight = FontWeight.Medium)
-                        }
-                        if (!configured) {
-                            Text("Não foi possível carregar a configuração de acesso desta versão. Atualize o aplicativo ou contate o suporte.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (error != null) {
-                            Text(error, color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        }
-                    }
+                Spacer(Modifier.height(18.dp))
+                Text("SongSuite", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Button(onClick = onGoogleSignIn, enabled = !busy && configured,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF202124))) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color(0xFF202124))
+                    else Text("G", fontWeight = FontWeight.Bold, color = Color(0xFF4285F4))
+                    Spacer(Modifier.width(12.dp))
+                    Text(if (busy) "Conectando…" else "Continuar com Google", fontWeight = FontWeight.SemiBold)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(AppIcons.Shield, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Sua senha fica com o Google", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = { privacy = true }) { Text("Como seus dados são usados") }
+                TextButton(onClick = onLater, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Fazer login depois") }
+                if (!configured) Text("O acesso com Google está indisponível nesta versão. Você pode continuar sem conta.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
             }
         }
     }
-    if (privacy) DataPrivacyDialog { privacy = false }
+}
+
+@Composable
+fun TermsScreen(onAccept: () -> Unit, onBack: () -> Unit) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Termos de uso", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("SongSuite organiza cifras, letras e setlists. Você é responsável pelo conteúdo que cadastra, importa, copia, compartilha ou apresenta com o aplicativo.")
+                Text("Use apenas material de sua autoria, em domínio público ou para o qual tenha permissão ou licença. O aplicativo não concede direitos sobre obras de terceiros. Respeite os direitos autorais e as regras aplicáveis ao seu uso.")
+                Text("Ao entrar com Google, usamos identificador, nome, e-mail e foto para manter sua sessão. Sua senha não é recebida pelo app. Cifras e preferências ficam neste aparelho, separadas por conta. O backup no Drive é opcional e requer autorização própria.")
+                Text("Sem login, seus dados ficam apenas neste aparelho. Exporte um backup antes de limpar dados ou desinstalar. A busca por voz pode usar o serviço de reconhecimento do aparelho.")
+            }
+            Button(onClick = onAccept, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Li e aceito os termos de uso") }
+            TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Voltar") }
+        }
+    }
+}
+
+@Composable
+fun AccessScreen(onContinue: () -> Unit, onRequestMic: () -> Unit) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(AppIcons.Mic, null, Modifier.size(44.dp))
+            Spacer(Modifier.height(20.dp))
+            Text("Acessos do aplicativo", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(20.dp))
+            Text("Microfone: usado quando você inicia uma busca por voz. Você pode autorizar agora ou depois.")
+            Spacer(Modifier.height(12.dp))
+            Text("Arquivos: o Android abre o seletor nativo ao importar ou exportar. O app acessa somente o arquivo escolhido.")
+            Spacer(Modifier.height(12.dp))
+            Text("Área de transferência: o Android não oferece permissão geral. Colar conteúdo é uma ação sua dentro do app.")
+            Spacer(Modifier.height(28.dp))
+            Button(onClick = onRequestMic, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Permitir microfone e continuar") }
+            TextButton(onClick = onContinue) { Text("Continuar sem microfone") }
+        }
+    }
 }
 
 @Composable
 internal fun DataPrivacyDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sua conta e seus dados") },
-        text = { Text("O Google e o Firebase Authentication são usados para confirmar sua identidade e manter sua sessão. " +
-            "O aplicativo recebe o identificador da conta, nome, e-mail e foto de perfil disponibilizados pelo Google. Sua senha não é compartilhada com o app.\n\n" +
-            "Cifras e setlists são salvos neste aparelho, separados por conta. O backup no Google Drive pode ser ativado separadamente na tela da conta. Depois de autorizado, ele inclui a biblioteca e as preferências; o login sozinho não autoriza acesso ao Drive. " +
-            "Exporte um backup antes de desinstalar ou limpar os dados. Sair da conta não apaga sua biblioteca local.\n\n" +
-            "A busca por voz usa o reconhecimento de fala do aparelho, sujeito à política do fornecedor.", Modifier.verticalScroll(rememberScrollState())) },
+        title = { Text("Privacidade e dados") },
+        text = { Text("Cifras e preferências ficam no aparelho, separadas por conta. Sem login, os dados são locais. Com Google, o app recebe identificador, nome, e-mail e foto; a senha fica com o Google. O backup no Drive é opcional e precisa de autorização separada. Exporte um backup antes de limpar os dados ou desinstalar o aplicativo.") },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Entendi") } },
     )
 }

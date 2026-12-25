@@ -49,3 +49,7 @@ Consulte [FIREBASE_SETUP.md](FIREBASE_SETUP.md) para criar o projeto, cadastrar 
 ## Conta, preferências e backup
 
 O dock Início abre a página padrão com a conta Google ao lado da lupa. A tela da conta inclui tema, ordem das pílulas, status do backup e restauração. Consulte [DRIVE_BACKUP_SETUP.md](DRIVE_BACKUP_SETUP.md) para ativar a API Drive e validar o consentimento em aparelho.
+
+## Entrada e permissões
+
+Na primeira entrada com Google ou no modo local, o app apresenta os termos de uso e a responsabilidade pelo conteúdo protegido por direitos autorais. Depois, oferece a permissão de microfone para busca por voz. Importação e exportação usam o seletor de arquivos do Android, sem permissão de armazenamento amplo. A área de transferência não tem uma permissão geral no Android; o usuário cola conteúdo quando desejar. Dados criados no modo local ficam separados da conta Google: para transferi-los, exporte o backup local e importe-o após entrar.

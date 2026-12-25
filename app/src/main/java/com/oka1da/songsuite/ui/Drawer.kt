@@ -71,8 +71,8 @@ fun AppDrawer(
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text("Sair da conta?") },
-            text = { Text("Sua biblioteca continuará salva neste aparelho, disponível quando você entrar novamente com esta conta. O status e os envios pendentes podem ser consultados em Configurações.") },
+            title = { Text(if (accountEmail.isBlank()) "Entrar com Google?" else "Sair da conta?") },
+            text = { Text(if (accountEmail.isBlank()) "Sua biblioteca local continuará neste aparelho. Para levá-la à conta Google, exporte um backup e importe-o depois de entrar." else "Sua biblioteca continuará salva neste aparelho, disponível quando você entrar novamente com esta conta. O status e os envios pendentes podem ser consultados em Configurações.") },
             confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sair") } },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancelar") } },
         )
@@ -90,7 +90,7 @@ fun AppDrawer(
                 Text(accountName.ifBlank { "Sua conta" }, style = MaterialTheme.typography.titleMedium)
                 if (accountEmail.isNotBlank()) Text(accountEmail, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { confirmSignOut = true }) { Text("Sair da conta") }
+                TextButton(onClick = { confirmSignOut = true }) { Text(if (accountEmail.isBlank()) "Entrar com Google" else "Sair da conta") }
             }
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             SECTIONS.forEach { (title, actions) ->
