@@ -260,7 +260,6 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 },
                                 onNewSong = { editSongId = newId("song") },
                                 onNewPlaylist = { newPlaylist() },
-                                onImport = ::importBackup,
                                 searching = searching,
                                 onSearchingChange = { searching = it },
                                 onOpenMenu = { scope.launch { drawer.open() } },

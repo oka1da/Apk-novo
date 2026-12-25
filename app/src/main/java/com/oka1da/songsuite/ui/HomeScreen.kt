@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,9 +65,8 @@ import com.oka1da.songsuite.data.Song
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 
-private val PILLS = listOf("Início", "Setlists", "Todas", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
+private val PILLS = listOf("Todas", "Setlists", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
 private val ACCENTS = Regex("\\p{Mn}+")
-private const val PREVIEW_SIZE = 4
 private val CARD_MODIFIER = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
 
 internal fun searchable(text: String) =
@@ -93,7 +91,6 @@ fun HomeScreen(
     onPlayPlaylist: (Playlist) -> Unit,
     onNewSong: () -> Unit,
     onNewPlaylist: () -> Unit,
-    onImport: () -> Unit,
     searching: Boolean,
     onSearchingChange: (Boolean) -> Unit,
     onOpenMenu: () -> Unit,
@@ -170,29 +167,16 @@ fun HomeScreen(
                     LaunchedEffect(Unit) { if (query.isEmpty()) searchFocus.requestFocus() }
                 }
             } else {
-                // Na tela inicial o nome fica ao lado do menu; nas demais abas vira a pesquisa da aba
-                val home = PILLS.getOrNull(tab).let { it == "Início" || it == "Todas" }
                 TopAppBar(
                     navigationIcon = {
                         IconButton(onClick = onOpenMenu) { Icon(AppIcons.Menu, contentDescription = "Abrir menu") }
                     },
                     title = {
-                        if (home) {
-                            Text("CifraMaster", fontWeight = FontWeight.Bold)
-                        } else {
-                            PillSearch(
-                                tabQuery,
-                                { tabQueries = if (it.isEmpty()) tabQueries - tab else tabQueries + (tab to it) },
-                                Modifier.fillMaxWidth().padding(end = 12.dp),
-                            )
-                        }
-                    },
-                    actions = {
-                        if (home) {
-                            IconButton(onClick = { onSearchingChange(true) }) {
-                                Icon(AppIcons.Search, contentDescription = "Buscar")
-                            }
-                        }
+                        PillSearch(
+                            tabQuery,
+                            { tabQueries = if (it.isEmpty()) tabQueries - tab else tabQueries + (tab to it) },
+                            Modifier.fillMaxWidth().padding(end = 12.dp),
+                        )
                     },
                 )
             }
@@ -279,8 +263,15 @@ fun HomeScreen(
                                 if (page == 1) library.playlists.filter { term in searchable(it.name) } else library.playlists
                             val noMatch = "Nada encontrado."
                             when (page) {
-                                0, 1 -> {
-                                    val playlistCard: @Composable (Playlist) -> Unit = { playlist ->
+                                0 -> {
+                                    val songs = sorted.filter(::matches)
+                                    header("Todas as músicas", songs.size, "+ Nova", onNewSong)
+                                    songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong)
+                                }
+                                1 -> {
+                                    header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist)
+                                    if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
+                                    items(playlists, key = { "pl:${it.id}" }) { playlist ->
                                         PlaylistCard(
                                             playlist,
                                             library.songsOf(playlist).size,
@@ -288,34 +279,8 @@ fun HomeScreen(
                                             onPlay = { onPlayPlaylist(playlist) },
                                         )
                                     }
-                                    val songCard: @Composable (Song) -> Unit = { song ->
-                                        SongCard(song) { onOpenSong(song) }
-                                    }
-                                    header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist)
-                                    if (page == 1) {
-                                        if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
-                                        items(playlists, key = { "pl:${it.id}" }) { playlistCard(it) }
-                                    } else {
-                                        preview("setlists", playlists, "Nenhum setlist ainda.", expanded, { expanded = it }, playlistCard)
-                                        if (library.songs.isEmpty()) {
-                                            item { Welcome(onImport) }
-                                        } else {
-                                            val inPlaylists = playlists.flatMapTo(HashSet()) { it.songIds }
-                                            val loose = sorted.filterNot { it.id in inPlaylists }
-                                            header("Sem setlist", loose.size)
-                                            preview("loose", loose, "Todas as músicas estão em setlists.", expanded, { expanded = it }, songCard)
-
-                                            val recents = library.songsByIds(library.recents)
-                                            header("Últimas tocadas", recents.size)
-                                            preview("recents", recents, "Nenhuma música tocada ainda.", expanded, { expanded = it }, songCard)
-                                        }
-                                    }
                                 }
                                 2 -> {
-                                    header("Todas as músicas", sorted.size, "+ Nova", onNewSong)
-                                    songRows(sorted, "Nenhuma música ainda.", onOpenSong)
-                                }
-                                3 -> {
                                     val favorites = library.songsByIds(library.favorites).filter(::matches)
                                     header("Favoritas", favorites.size)
                                     songRows(
@@ -448,29 +413,6 @@ private fun LazyListScope.groups(
     }
 }
 
-/** Seção da tela inicial: mostra os primeiros itens e o botão "Ver mais". */
-private fun <T> LazyListScope.preview(
-    id: String,
-    list: List<T>,
-    emptyText: String,
-    expanded: List<String>,
-    onExpand: (List<String>) -> Unit,
-    row: @Composable (T) -> Unit,
-) {
-    if (list.isEmpty()) empty(emptyText)
-    val key = "home:$id"
-    val open = key in expanded
-    items(if (open) list else list.take(PREVIEW_SIZE)) { row(it) }
-    if (list.size > PREVIEW_SIZE) {
-        item(key = key) {
-            TextButton(
-                onClick = { onExpand(if (open) expanded - key else expanded + key) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            ) { Text(if (open) "Ver menos" else "Ver mais (${list.size - PREVIEW_SIZE})") }
-        }
-    }
-}
-
 @Composable
 private fun SongCard(song: Song, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = CARD_MODIFIER) {
@@ -480,14 +422,6 @@ private fun SongCard(song: Song, onClick: () -> Unit) {
             trailingContent = { Text(song.key, fontWeight = FontWeight.Bold) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
-    }
-}
-
-@Composable
-private fun Welcome(onImport: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Traga seu repertório com o \"Exportar JSON\" do app atual.")
-        Button(onClick = onImport, Modifier.padding(top = 16.dp)) { Text("Importar backup") }
     }
 }
 
