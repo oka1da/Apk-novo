@@ -301,6 +301,33 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                                 if (it.id == targetSong.id) Song(org.json.JSONObject(it.json.toString()).put("readerCapo", value)) else it
                                             })
                                         } },
+                                        playlists = library.playlists,
+                                        customTabs = library.customTabs,
+                                        songsOfPlaylist = library::songsOf,
+                                        onSaveToLists = { selectedPlIds, selectedTabIds ->
+                                            viewModel.update("Salvo nas listas.") { current ->
+                                                val now = System.currentTimeMillis()
+                                                var nextLib = current
+                                                current.playlists.forEach { pl ->
+                                                    val has = targetSong.id in pl.songIds
+                                                    val want = pl.id in selectedPlIds
+                                                    when {
+                                                        want && !has -> nextLib = nextLib.savePlaylist(pl.id, pl.name, pl.songIds + targetSong.id, now)
+                                                        !want && has -> nextLib = nextLib.savePlaylist(pl.id, pl.name, pl.songIds.filterNot { it == targetSong.id }, now)
+                                                    }
+                                                }
+                                                current.customTabs.forEach { tab ->
+                                                    val has = targetSong.id in tab.songIds
+                                                    val want = tab.id in selectedTabIds
+                                                    when {
+                                                        want && !has -> nextLib = nextLib.setTabContent(tab.id, tab.songIds + targetSong.id, tab.playlistIds)
+                                                        !want && has -> nextLib = nextLib.setTabContent(tab.id, tab.songIds.filterNot { it == targetSong.id }, tab.playlistIds)
+                                                    }
+                                                }
+                                                nextLib
+                                            }
+                                        },
+                                        onCreatePlaylist = { newPlaylist(listOf(targetSong.id)) },
                                     )
                                 }
                             }

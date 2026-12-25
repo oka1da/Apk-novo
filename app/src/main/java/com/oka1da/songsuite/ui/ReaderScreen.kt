@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,15 +50,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,6 +106,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.oka1da.songsuite.data.Chords
+import com.oka1da.songsuite.data.CustomTab
+import com.oka1da.songsuite.data.Playlist
 import com.oka1da.songsuite.data.Song
 import kotlinx.coroutines.delay
 
@@ -1073,6 +1081,11 @@ fun ReaderScreen(
     onSpeed: (Int) -> Unit,
     onTranspose: (Int) -> Unit,
     onCapo: (Int) -> Unit,
+    playlists: List<Playlist> = emptyList(),
+    customTabs: List<CustomTab> = emptyList(),
+    songsOfPlaylist: (Playlist) -> List<Song> = { emptyList() },
+    onSaveToLists: (Set<String>, Set<String>) -> Unit = { _, _ -> },
+    onCreatePlaylist: () -> Unit = {},
 ) {
     val semitones = song.json.optInt("readerTranspose")
     var playing by remember { mutableStateOf(false) }
@@ -1112,6 +1125,7 @@ fun ReaderScreen(
     var occurrenceVoicings by remember(song.id, selectedInstrument) { mutableStateOf(mapOf<String, Int>()) }
     var inspectingChord by remember { mutableStateOf<ChordInspectTarget?>(null) }
     var pendingVoicingChoice by remember { mutableStateOf<Pair<ChordInspectTarget, Int>?>(null) }
+    var saveSheetOpen by remember { mutableStateOf(false) }
     var zoomBadgeTrigger by remember { mutableIntStateOf(0) }
     var showZoomBadge by remember { mutableStateOf(false) }
 
@@ -1233,19 +1247,25 @@ fun ReaderScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = 10.dp),
             ) {
                 Box {
                     Surface(
                         onClick = { versionMenuOpen = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            Icon(
+                                AppIcons.Simplify,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
                             Text(
                                 effectiveVersion.label,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1306,14 +1326,20 @@ fun ReaderScreen(
                 Box {
                     Surface(
                         onClick = { instrumentMenuOpen = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            Icon(
+                                AppIcons.Note,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
                             Text(
                                 selectedInstrument.label,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1355,6 +1381,24 @@ fun ReaderScreen(
                                 },
                             )
                         }
+                    }
+                }
+                val inAnyList = remember(playlists, customTabs, song.id) {
+                    playlists.any { song.id in it.songIds } || customTabs.any { song.id in it.songIds }
+                }
+                Surface(
+                    onClick = { saveSheetOpen = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            AppIcons.NewPlaylist,
+                            contentDescription = "Salvar em setlist ou seção",
+                            tint = if (inAnyList) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
                 if (extraMeta.isNotEmpty()) {
@@ -2082,6 +2126,325 @@ fun ReaderScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (saveSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val initialPlIds = remember(playlists, song.id) { playlists.filter { song.id in it.songIds }.map { it.id }.toSet() }
+        val initialTabIds = remember(customTabs, song.id) { customTabs.filter { song.id in it.songIds }.map { it.id }.toSet() }
+        var pickedPlIds by remember(saveSheetOpen) { mutableStateOf(initialPlIds) }
+        var pickedTabIds by remember(saveSheetOpen) { mutableStateOf(initialTabIds) }
+        var showAllLists by remember(saveSheetOpen) { mutableStateOf(false) }
+
+        val songStyle = song.style.trim().lowercase()
+        val orderedPlaylists = remember(playlists, songStyle) {
+            if (songStyle.isBlank()) {
+                playlists
+            } else {
+                val matching = playlists.filter { pl ->
+                    pl.name.lowercase().contains(songStyle) ||
+                        songsOfPlaylist(pl).any { it.style.trim().equals(songStyle, ignoreCase = true) }
+                }
+                val others = playlists.filter { it !in matching }
+                matching + others
+            }
+        }
+        val visiblePlaylists = if (showAllLists) orderedPlaylists else orderedPlaylists.take(4)
+        val hasMoreToShow = orderedPlaylists.size > 4 || customTabs.isNotEmpty()
+        val hasChanges = pickedPlIds != initialPlIds || pickedTabIds != initialTabIds
+
+        ModalBottomSheet(
+            onDismissRequest = { saveSheetOpen = false },
+            sheetState = sheetState,
+            dragHandle = null,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            contentWindowInsets = { WindowInsets(0) },
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        ) {
+            BackHandler { saveSheetOpen = false }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Salvar",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { saveSheetOpen = false }) {
+                        Icon(AppIcons.Close, contentDescription = "Fechar")
+                    }
+                }
+
+                // Novo setlist
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            saveSheetOpen = false
+                            onCreatePlaylist()
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                AppIcons.Plus,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        "Novo setlist",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                )
+
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (visiblePlaylists.isEmpty() && !showAllLists) {
+                        Text(
+                            "Nenhum setlist criado ainda.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    } else {
+                        visiblePlaylists.forEach { pl ->
+                            val plSongs = songsOfPlaylist(pl)
+                            val artUrl = plSongs.firstNotNullOfOrNull {
+                                it.coverUrl.ifBlank { it.artistImageUrl }.ifBlank { null }
+                            }.orEmpty()
+                            val selected = pl.id in pickedPlIds
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        pickedPlIds = if (selected) pickedPlIds - pl.id else pickedPlIds + pl.id
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = HIGHLIGHT_ORANGE.copy(alpha = 0.16f),
+                                    modifier = Modifier.size(44.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            AppIcons.Note,
+                                            contentDescription = null,
+                                            tint = HIGHLIGHT_ORANGE,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        if (artUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = artUrl,
+                                                contentDescription = null,
+                                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                                                contentScale = ContentScale.Crop,
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        pl.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        songCount(plSongs.size),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) HIGHLIGHT_ORANGE else Color.Transparent,
+                                    border = if (selected) null else BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant),
+                                    modifier = Modifier.size(26.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (selected) {
+                                            Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        } else {
+                                            Icon(
+                                                AppIcons.Plus,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (showAllLists && customTabs.isNotEmpty()) {
+                        HorizontalDivider(
+                            thickness = 0.6.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        Text(
+                            "Seções",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        customTabs.forEach { tab ->
+                            val selected = tab.id in pickedTabIds
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        pickedTabIds = if (selected) pickedTabIds - tab.id else pickedTabIds + tab.id
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = READER_KEY_BLUE.copy(alpha = 0.15f),
+                                    modifier = Modifier.size(44.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            AppIcons.NewPlaylist,
+                                            contentDescription = null,
+                                            tint = READER_KEY_BLUE,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        tab.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        songCount(tab.songIds.size),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) HIGHLIGHT_ORANGE else Color.Transparent,
+                                    border = if (selected) null else BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant),
+                                    modifier = Modifier.size(26.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (selected) {
+                                            Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        } else {
+                                            Icon(
+                                                AppIcons.Plus,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hasMoreToShow) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = { showAllLists = !showAllLists }) {
+                                Text(
+                                    if (showAllLists) "Ver menos" else "Ver todos",
+                                    color = HIGHLIGHT_ORANGE,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        onClick = { saveSheetOpen = false },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                "Cancelar",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            onSaveToLists(pickedPlIds, pickedTabIds)
+                            saveSheetOpen = false
+                        },
+                        enabled = hasChanges,
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (hasChanges) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                "Salvar",
+                                fontWeight = FontWeight.Bold,
+                                color = if (hasChanges) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
                         }
                     }
                 }
