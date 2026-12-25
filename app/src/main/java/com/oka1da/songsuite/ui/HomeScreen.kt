@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,6 +28,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,7 +37,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -70,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oka1da.songsuite.data.Library
@@ -353,7 +359,7 @@ fun HomeScreen(
                     }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { outerPage ->
                         if (outerPage == 0) {
-                            StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewSong,
+                            StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewSong, onNewPlaylist,
                                 onAll = { scope.launch { pager.animateScrollToPage(1) } },
                                 onSetlists = { scope.launch { pager.animateScrollToPage(2) } },
                             )
@@ -633,23 +639,78 @@ private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onP
 @Composable
 private fun StartOverview(
     library: Library, onSong: (Song) -> Unit, onPlaylist: (Playlist) -> Unit, onPlayPlaylist: (Playlist) -> Unit,
-    onNewSong: () -> Unit, onAll: () -> Unit, onSetlists: () -> Unit,
+    onNewSong: () -> Unit, onNewPlaylist: () -> Unit, onAll: () -> Unit, onSetlists: () -> Unit,
 ) {
+    if (library.songs.isEmpty() && library.playlists.isEmpty()) {
+        Box(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 96.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(64.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                AppIcons.Note,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        "Seu repertório começa aqui",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Adicione suas cifras ou monte um setlist para tocar ao vivo com rolagem automática e transposição.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    Button(onClick = onNewSong, modifier = Modifier.fillMaxWidth()) {
+                        Text("Adicionar primeira cifra")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = onNewPlaylist, modifier = Modifier.fillMaxWidth()) {
+                        Text("Criar setlist")
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val songsInSetlists = library.playlists.flatMap { it.songIds }.toSet()
     val looseSongs = library.songs.filter { it.id !in songsInSetlists }.sortedBy { searchable(it.title) }
+    val recentSongs = library.songsByIds(library.recents).take(library.settings.normalized().recentDefaultCount)
     Page {
-        header("Meus setlists", library.playlists.size, "Ver todos", onSetlists)
-        if (library.playlists.isEmpty()) empty("Nenhum setlist.")
-        items(library.playlists.take(4), key = { "overview:${it.id}" }) { playlist ->
-            PlaylistCard(playlist, library.songsOf(playlist).size, { onPlaylist(playlist) }, { onPlayPlaylist(playlist) })
+        if (library.playlists.isNotEmpty()) {
+            header("Meus setlists", library.playlists.size, "Ver todos", onSetlists)
+            items(library.playlists.take(4), key = { "overview:${it.id}" }) { playlist ->
+                PlaylistCard(playlist, library.songsOf(playlist).size, { onPlaylist(playlist) }, { onPlayPlaylist(playlist) })
+            }
         }
-        if (library.settings.showRecent) {
+        if (looseSongs.isNotEmpty()) {
+            header("Sem setlist", looseSongs.size, "Ver todas", onAll)
+            songRows(looseSongs.take(3), "", onSong)
+        }
+        if (library.settings.showRecent && recentSongs.isNotEmpty()) {
             header("Últimas tocadas", library.recents.size)
-            songRows(library.songsByIds(library.recents).take(library.settings.normalized().recentDefaultCount),
-                "Nenhuma cifra recente.", onSong)
+            songRows(recentSongs, "", onSong)
         }
-        header("Sem setlist", looseSongs.size, "Ver todas", onAll)
-        songRows(looseSongs.take(3), "Nenhuma cifra sem setlist.", onSong)
         item { TextButton(onClick = onNewSong, modifier = Modifier.padding(16.dp)) { Text("+ Nova cifra") } }
     }
 }
