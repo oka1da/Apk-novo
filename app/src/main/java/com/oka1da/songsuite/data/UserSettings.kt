@@ -7,7 +7,7 @@ import org.json.JSONObject
 data class UserSettings(
     val theme: String = "dark",
     val pillOrder: List<String> = DEFAULT_PILLS,
-    val readerFontSize: Int = 17,
+    val readerFontSize: Int = 16,
     val readerSpeed: Int = 3,
     val recentSearches: List<String> = emptyList(),
     val showRecent: Boolean = true,

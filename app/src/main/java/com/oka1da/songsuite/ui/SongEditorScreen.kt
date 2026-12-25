@@ -214,7 +214,7 @@ fun SongEditorScreen(
     val content = fieldState.text
     val selectionStart = fieldState.selection.start
     val selectionEnd = fieldState.selection.end
-    var editorFontSize by rememberSaveable { mutableIntStateOf(17) }
+    var editorFontSize by rememberSaveable { mutableIntStateOf(16) }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showSectionMenu by remember { mutableStateOf(false) }
@@ -232,7 +232,6 @@ fun SongEditorScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val bringIntoView = remember { BringIntoViewRequester() }
     val vScroll = rememberScrollState()
-    val hScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var fieldOffsetInViewport by remember { mutableStateOf(0f to 0f) }
@@ -512,7 +511,6 @@ fun SongEditorScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
@@ -530,11 +528,10 @@ fun SongEditorScreen(
                     fontFamily = FontFamily.Monospace,
                     fontSize = editorFontSize.sp,
                     lineHeight = (editorFontSize * 1.5f).sp,
-                    softWrap = false,
                 )
             }
         } else {
-            // Tela cheia clicável em qualquer área (inclusive até o fim da linha de acordes); bloco centralizado com margem lateral de 12.dp
+            // Tela cheia sem rolagem horizontal, centralizada na tela com margem lateral de 12.dp
             val currentContent by rememberUpdatedState(content)
             val currentLayout by rememberUpdatedState(textLayout)
             val currentFieldOffset by rememberUpdatedState(fieldOffsetInViewport)
@@ -543,18 +540,16 @@ fun SongEditorScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                val minAreaWidth = (maxWidth - 24.dp).coerceAtLeast(240.dp)
                 val minAreaHeight = (maxHeight - 28.dp).coerceAtLeast(240.dp)
                 Box(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(vScroll)
-                        .horizontalScroll(hScroll)
                         .padding(horizontal = 12.dp, vertical = 14.dp),
                 ) {
                     Box(
                         Modifier
-                            .widthIn(min = minAreaWidth)
+                            .fillMaxWidth()
                             .heightIn(min = minAreaHeight)
                             .pointerInput(Unit) {
                                 detectTapGestures { tap ->
@@ -633,7 +628,7 @@ fun SongEditorScreen(
                 if (editorFocused && onChordLine && cursorRect != null) {
                     val padPx = with(density) { 14.dp.toPx() }
                     val cursorScreenY = (fieldOffsetInViewport.second + padPx + cursorRect.top - vScroll.value).toInt()
-                    val cursorScreenX = (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + cursorRect.left - hScroll.value).toInt()
+                    val cursorScreenX = (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + cursorRect.left).toInt()
                     val maxW = with(density) { maxWidth.roundToPx() }
 
                     if (chordBalloonOpen || replacingChord != null) {
