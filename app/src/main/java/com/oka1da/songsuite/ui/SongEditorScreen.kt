@@ -77,17 +77,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -142,37 +138,10 @@ private val TOKEN_REGEX = Regex("""\S+""")
 private val EDITOR_BLUE = Color(0xFF38BDF8)
 
 private data class ChordSpan(val start: Int, val end: Int, val token: String)
-private data class ChordSlot(val lineIndex: Int, val col: Int, val spanCols: Int)
+private data class ChordTarget(val lineIndex: Int, val col: Int)
 
 private fun isChordAreaLine(line: String): Boolean =
     Chords.isChordLine(line) || (line.isNotEmpty() && line.all { it == ' ' })
-
-private fun computeLineSlots(
-    line: String,
-    lineIndex: Int,
-    maxCols: Int,
-): List<ChordSlot> {
-    val occupied = BooleanArray(maxCols)
-    for (m in TOKEN_REGEX.findAll(line)) {
-        if (Chords.isChord(m.value)) {
-            for (c in m.range.first..m.range.last) {
-                if (c in 0 until maxCols) occupied[c] = true
-            }
-        }
-    }
-    val slots = mutableListOf<ChordSlot>()
-    var col = 0
-    while (col < maxCols) {
-        if (occupied[col]) {
-            col++
-            continue
-        }
-        val span = if (col + 1 < maxCols && !occupied[col + 1]) 2 else 1
-        slots.add(ChordSlot(lineIndex, col, span))
-        col += span
-    }
-    return slots
-}
 
 private fun lineRangeAt(content: String, lineIndex: Int): IntRange {
     var start = 0
@@ -277,8 +246,8 @@ fun SongEditorScreen(
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var editorFocused by remember { mutableStateOf(false) }
     var chordMode by remember { mutableStateOf(false) }
-    var selectedSlot by remember { mutableStateOf<ChordSlot?>(null) }
-    var customChordPrompt by remember { mutableStateOf<ChordSlot?>(null) }
+    var chordTarget by remember { mutableStateOf<ChordTarget?>(null) }
+    var customChordPrompt by remember { mutableStateOf<ChordTarget?>(null) }
     var customChordText by remember { mutableStateOf("") }
     var tappedPastLineEnd by remember { mutableStateOf(false) }
     var lastTapLocalX by remember { mutableStateOf<Float?>(null) }
@@ -386,27 +355,27 @@ fun SongEditorScreen(
     val clickedChord = remember(content, selectionStart, onChordLine, tappedPastLineEnd) {
         if (onChordLine) findChordAt(content, selectionStart, allowEndEdge = !tappedPastLineEnd) else null
     }
-    LaunchedEffect(onChordLine, clickedChord, editorFocused, selectedSlot) {
-        if ((!onChordLine && selectedSlot == null) || !editorFocused) {
+    LaunchedEffect(onChordLine, clickedChord, editorFocused, chordTarget) {
+        if ((!onChordLine && chordTarget == null) || !editorFocused) {
             chordBalloonOpen = false
             replacingChord = null
-            selectedSlot = null
+            chordTarget = null
         }
-        if (clickedChord == null && selectedSlot == null) {
+        if (clickedChord == null && chordTarget == null) {
             replacingChord = null
             chordMode = false
         }
     }
 
-    fun insertChordAtSlot(slot: ChordSlot, chord: String) {
-        val range = lineRangeAt(content, slot.lineIndex)
+    fun insertChordAtTarget(target: ChordTarget, chord: String) {
+        val range = lineRangeAt(content, target.lineIndex)
         val lineStart = range.first
         val lineEnd = range.last
         val lineText = content.substring(lineStart, lineEnd)
-        val nextLine = if (slot.col >= lineText.length) {
-            lineText + " ".repeat(slot.col - lineText.length) + chord
+        val nextLine = if (target.col >= lineText.length) {
+            lineText + " ".repeat(target.col - lineText.length) + chord
         } else {
-            val after = lineText.substring(slot.col)
+            val after = lineText.substring(target.col)
             val leadingSpaces = after.takeWhile { it == ' ' }.length
             val replaceLen = chord.length.coerceAtMost(leadingSpaces)
             val suffix = if (replaceLen < chord.length && after.isNotEmpty() && after[replaceLen] != ' ') {
@@ -414,11 +383,11 @@ fun SongEditorScreen(
             } else {
                 after.substring(replaceLen)
             }
-            lineText.substring(0, slot.col) + chord + suffix
+            lineText.substring(0, target.col) + chord + suffix
         }
         val next = content.substring(0, lineStart) + nextLine + content.substring(lineEnd)
-        applyContentChange(next, lineStart + slot.col + chord.length)
-        selectedSlot = null
+        applyContentChange(next, lineStart + target.col + chord.length)
+        chordTarget = null
         chordBalloonOpen = false
         chordMode = false
     }
@@ -603,13 +572,10 @@ fun SongEditorScreen(
                 )
             }
         } else {
-            // Tela cheia clicável: acordes e campos de acorde interceptam o toque sem abrir teclado/cursor; letras editam normalmente
+            // Tela cheia clicável: na área de acordes a linha inteira horizontalmente aceita toque sem cursor e sem teclado
             val currentContent by rememberUpdatedState(content)
             val currentLayout by rememberUpdatedState(textLayout)
             val currentFieldOffset by rememberUpdatedState(fieldOffsetInViewport)
-            val slotBaseColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
-            val slotSelectedFill = HIGHLIGHT_ORANGE.copy(alpha = 0.26f)
-            val slotSelectedStroke = HIGHLIGHT_ORANGE.copy(alpha = 0.9f)
             val edgeSlopPx = with(density) { 8.dp.toPx() }
             val touchSlopPx = with(density) { 12.dp.toPx() }
             val fallbackCharWidthPx = with(density) { (editorFontSize * 0.6f).sp.toPx().coerceAtLeast(6f) }
@@ -656,7 +622,7 @@ fun SongEditorScreen(
                                     val tap = up.position
                                     val layout = currentLayout ?: run {
                                         chordMode = false
-                                        selectedSlot = null
+                                        chordTarget = null
                                         editorFocus.requestFocus()
                                         keyboard?.show()
                                         return@awaitEachGesture
@@ -671,9 +637,10 @@ fun SongEditorScreen(
                                     val logicalLineText = currentContent.substring(logicalRange.first, logicalRange.last)
 
                                     if (insideVertical && isChordAreaLine(logicalLineText)) {
+                                        up.consume()
                                         val col = ((localX - layout.getLineLeft(visualLine)) / currentCharWidthPx)
                                             .toInt()
-                                            .coerceAtLeast(0)
+                                            .coerceIn(0, currentMaxCols)
                                         val tappedChord = TOKEN_REGEX.findAll(logicalLineText)
                                             .firstOrNull { Chords.isChord(it.value) && col in it.range }
                                             ?.let {
@@ -683,43 +650,27 @@ fun SongEditorScreen(
                                                     it.value,
                                                 )
                                             }
+                                        chordMode = true
+                                        editorFocused = true
+                                        editorFocus.requestFocus()
+                                        keyboard?.hide()
                                         if (tappedChord != null) {
-                                            up.consume()
-                                            selectedSlot = null
+                                            chordTarget = null
                                             chordBalloonOpen = false
                                             replacingChord = null
-                                            chordMode = true
-                                            editorFocused = true
-                                            editorFocus.requestFocus()
-                                            keyboard?.hide()
                                             fieldState = fieldState.copy(selection = TextRange(tappedChord.start))
-                                            return@awaitEachGesture
-                                        }
-                                        val linesList = currentContent.split('\n')
-                                        val nextLen = linesList.getOrNull(logicalLineIdx + 1)
-                                            ?.takeIf { !isChordAreaLine(it) && !SECTION_LINE.matches(it) }
-                                            ?.length ?: 0
-                                        val targetCols = maxOf(logicalLineText.length, nextLen, 24).coerceAtMost(currentMaxCols)
-                                        val slots = computeLineSlots(logicalLineText, logicalLineIdx, targetCols)
-                                        val tappedSlot = slots.firstOrNull { col in it.col until (it.col + it.spanCols) }
-                                            ?: slots.lastOrNull()
-                                        if (tappedSlot != null) {
-                                            up.consume()
-                                            chordMode = true
-                                            editorFocused = true
-                                            editorFocus.requestFocus()
-                                            keyboard?.hide()
-                                            selectedSlot = tappedSlot
-                                            chordBalloonOpen = true
+                                        } else {
+                                            chordTarget = ChordTarget(logicalLineIdx, col)
+                                            chordBalloonOpen = false
                                             replacingChord = null
                                             fieldState = fieldState.copy(selection = TextRange(logicalRange.first))
-                                            return@awaitEachGesture
                                         }
+                                        return@awaitEachGesture
                                     }
 
-                                    // Toque em letra/seção: edição de texto normal
+                                    // Toque em letra/seção: edição de texto normal com cursor e teclado
                                     chordMode = false
-                                    selectedSlot = null
+                                    chordTarget = null
                                     chordBalloonOpen = false
                                     replacingChord = null
                                     val clampedX = localX.coerceAtLeast(0f)
@@ -742,7 +693,7 @@ fun SongEditorScreen(
                             },
                         contentAlignment = Alignment.TopCenter,
                     ) {
-                        val hideCursor = chordMode || selectedSlot != null || (editorFocused && (clickedChord != null || chordBalloonOpen || replacingChord != null))
+                        val hideCursor = chordMode || chordTarget != null || (editorFocused && (clickedChord != null || chordBalloonOpen || replacingChord != null))
                         val selectionColors = remember(hideCursor) {
                             if (hideCursor) {
                                 TextSelectionColors(handleColor = Color.Transparent, backgroundColor = Color.Transparent)
@@ -756,7 +707,7 @@ fun SongEditorScreen(
                         CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
                             BasicTextField(
                                 value = fieldState,
-                                readOnly = chordMode || selectedSlot != null,
+                                readOnly = chordMode || chordTarget != null,
                                 onValueChange = { updated ->
                                     val prevText = fieldState.text
                                     if (updated.text != prevText) {
@@ -781,55 +732,6 @@ fun SongEditorScreen(
                                 modifier = Modifier
                                     .widthIn(min = minFieldWidth)
                                     .heightIn(min = minAreaHeight)
-                                    .drawBehind {
-                                        val layout = textLayout ?: return@drawBehind
-                                        val charW = measureCharWidth(layout)
-                                        val maxCols = (maxEditorWidthPx / charW).toInt().coerceAtLeast(24)
-                                        val linesList = content.split('\n')
-                                        val gapPx = 1.5.dp.toPx()
-                                        val corner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                                        val strokeWidth = 1.2.dp.toPx()
-                                        var offset = 0
-                                        linesList.forEachIndexed { idx, lineText ->
-                                            if (isChordAreaLine(lineText) && offset <= content.length) {
-                                                val vLine = layout.getLineForOffset(offset.coerceIn(0, content.length))
-                                                val top = layout.getLineTop(vLine)
-                                                val bottom = layout.getLineBottom(vLine)
-                                                val lineLeft = layout.getLineLeft(vLine)
-                                                val nextLen = linesList.getOrNull(idx + 1)
-                                                    ?.takeIf { !isChordAreaLine(it) && !SECTION_LINE.matches(it) }
-                                                    ?.length ?: 0
-                                                val targetCols = maxOf(lineText.length, nextLen, 24).coerceAtMost(maxCols)
-                                                val slots = computeLineSlots(lineText, idx, targetCols)
-                                                val slotTop = top + (bottom - top) * 0.14f
-                                                val slotHeight = (bottom - top) * 0.72f
-                                                for (slot in slots) {
-                                                    val left = lineLeft + slot.col * charW + gapPx
-                                                    val right = lineLeft + (slot.col + slot.spanCols) * charW - gapPx
-                                                    val w = right - left
-                                                    if (w > 2f) {
-                                                        val isSelected = selectedSlot == slot
-                                                        drawRoundRect(
-                                                            color = if (isSelected) slotSelectedFill else slotBaseColor,
-                                                            topLeft = Offset(left, slotTop),
-                                                            size = Size(w, slotHeight),
-                                                            cornerRadius = corner,
-                                                        )
-                                                        if (isSelected) {
-                                                            drawRoundRect(
-                                                                color = slotSelectedStroke,
-                                                                topLeft = Offset(left, slotTop),
-                                                                size = Size(w, slotHeight),
-                                                                cornerRadius = corner,
-                                                                style = Stroke(width = strokeWidth),
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            offset += lineText.length + 1
-                                        }
-                                    }
                                     .onGloballyPositioned { coords ->
                                         val pos = coords.positionInParent()
                                         fieldOffsetInViewport = pos.x to pos.y
@@ -864,23 +766,26 @@ fun SongEditorScreen(
                 }
 
                 val cursorRect = textLayout?.getCursorRect(selectionStart.coerceIn(0, content.length))
-                val activeSlot = selectedSlot
-                val slotAnchorY = activeSlot?.let { slot ->
+                val activeTarget = chordTarget
+                val targetAnchor = activeTarget?.let { target ->
                     textLayout?.let { layout ->
-                        val off = lineRangeAt(content, slot.lineIndex).first.coerceIn(0, content.length)
+                        val off = lineRangeAt(content, target.lineIndex).first.coerceIn(0, content.length)
                         val vLine = layout.getLineForOffset(off)
                         val padPx = with(density) { 14.dp.toPx() }
-                        (fieldOffsetInViewport.second + padPx + layout.getLineTop(vLine) - vScroll.value).toInt()
+                        val y = (fieldOffsetInViewport.second + padPx + layout.getLineTop(vLine) - vScroll.value).toInt()
+                        val x = (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + layout.getLineLeft(vLine) + target.col * currentCharWidthPx).toInt()
+                        x to y
                     }
                 }
-                if (editorFocused && ((activeSlot != null && slotAnchorY != null) || (onChordLine && cursorRect != null))) {
+                if (editorFocused && ((activeTarget != null && targetAnchor != null) || (onChordLine && cursorRect != null))) {
                     val padPx = with(density) { 14.dp.toPx() }
-                    val anchorScreenY = slotAnchorY
+                    val anchorScreenY = targetAnchor?.second
                         ?: (fieldOffsetInViewport.second + padPx + (cursorRect?.top ?: 0f) - vScroll.value).toInt()
-                    val anchorScreenX = (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + (cursorRect?.left ?: 0f)).toInt()
+                    val anchorScreenX = targetAnchor?.first
+                        ?: (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + (cursorRect?.left ?: 0f)).toInt()
                     val maxW = with(density) { maxWidth.roundToPx() }
 
-                    if (chordBalloonOpen || replacingChord != null || activeSlot != null) {
+                    if (chordBalloonOpen || replacingChord != null) {
                         var balloonHeight by remember { mutableIntStateOf(with(density) { 86.dp.roundToPx() }) }
                         val y = (anchorScreenY - balloonHeight - with(density) { 8.dp.roundToPx() }).coerceAtLeast(8)
                         Surface(
@@ -906,14 +811,13 @@ fun SongEditorScreen(
                                         color = MaterialTheme.colorScheme.surfaceVariant,
                                         modifier = Modifier.clip(CircleShape).clickable {
                                             val targetReplace = replacingChord
-                                            val targetSlot = activeSlot
                                             when {
                                                 targetReplace != null -> {
                                                     replaceChordSpan(targetReplace, chord)
                                                     replacingChord = null
                                                     chordMode = false
                                                 }
-                                                targetSlot != null -> insertChordAtSlot(targetSlot, chord)
+                                                activeTarget != null -> insertChordAtTarget(activeTarget, chord)
                                                 else -> {
                                                     insertAtCursor("$chord ")
                                                     chordBalloonOpen = false
@@ -930,13 +834,13 @@ fun SongEditorScreen(
                                         )
                                     }
                                 }
-                                if (activeSlot != null) {
+                                if (activeTarget != null) {
                                     Surface(
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                                         modifier = Modifier.clip(CircleShape).clickable {
                                             customChordText = ""
-                                            customChordPrompt = activeSlot
+                                            customChordPrompt = activeTarget
                                         },
                                     ) {
                                         Text(
@@ -1002,6 +906,24 @@ fun SongEditorScreen(
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
+                            }
+                        }
+                    } else if (activeTarget != null) {
+                        val btnSize = with(density) { 36.dp.roundToPx() }
+                        val x = (anchorScreenX - btnSize / 2)
+                            .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - btnSize - 12).coerceAtLeast(12))
+                        val y = (anchorScreenY - btnSize - with(density) { 6.dp.roundToPx() }).coerceAtLeast(8)
+                        Surface(
+                            onClick = { chordBalloonOpen = true },
+                            shape = CircleShape,
+                            color = HIGHLIGHT_ORANGE,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .offset { IntOffset(x, y) }
+                                .size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(AppIcons.Plus, contentDescription = "Inserir acorde", tint = Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1072,7 +994,7 @@ fun SongEditorScreen(
         }
     }
 
-    customChordPrompt?.let { slot ->
+    customChordPrompt?.let { target ->
         AlertDialog(
             onDismissRequest = { customChordPrompt = null },
             title = { Text("Inserir acorde") },
@@ -1089,7 +1011,7 @@ fun SongEditorScreen(
                     onClick = {
                         val clean = customChordText.trim()
                         customChordPrompt = null
-                        if (clean.isNotEmpty()) insertChordAtSlot(slot, clean)
+                        if (clean.isNotEmpty()) insertChordAtTarget(target, clean)
                     },
                     enabled = customChordText.isNotBlank(),
                 ) { Text("Inserir") }
