@@ -111,6 +111,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oka1da.songsuite.data.Library
 import com.oka1da.songsuite.data.Playlist
 import com.oka1da.songsuite.data.Song
@@ -1054,25 +1055,23 @@ private fun RecentCarouselCard(
 ) {
     val artUrl = song.coverUrl.ifBlank { song.artistImageUrl }
     val initial = song.artist.trim().firstOrNull()?.uppercase().orEmpty()
-    val artShape = RoundedCornerShape(14.dp)
+    val artShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
-            .width(120.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(104.dp)
             .combinedClickable(onClick = onClick, onLongClick = onLongPress),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Surface(
             shape = artShape,
             color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.size(120.dp),
+            modifier = Modifier.size(104.dp),
         ) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (initial.isNotBlank()) {
                         Text(
                             initial,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1081,7 +1080,7 @@ private fun RecentCarouselCard(
                             AppIcons.Note,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                 }
@@ -1095,40 +1094,44 @@ private fun RecentCarouselCard(
                 }
                 if (song.key.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = Color.Black.copy(alpha = 0.72f),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(6.dp),
+                            .padding(5.dp),
                     ) {
                         Text(
                             song.key,
                             color = ALL_SONGS_KEY_COLOR,
-                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     }
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            song.title,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (song.artist.isNotBlank()) {
             Text(
-                song.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                song.artist,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
-            if (song.artist.isNotBlank()) {
-                Text(
-                    song.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -1658,7 +1661,7 @@ private fun StartOverview(
             nextIndex += 1
             item(key = "overview-recent-carousel") {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 0.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
