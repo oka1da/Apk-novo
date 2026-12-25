@@ -59,8 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,6 +109,9 @@ internal fun SongPicker(
     var sort by rememberSaveable { mutableStateOf(SongSort.Title) }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     var viewing by rememberSaveable { mutableStateOf(false) }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
     val pager = rememberPagerState { SOURCES.size }
     val pills = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -116,8 +121,20 @@ internal fun SongPicker(
     LaunchedEffect(pager.targetPage) {
         pills.animateScrollToItem((pager.targetPage - 1).coerceAtLeast(0))
     }
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) searchFocus.requestFocus()
+    }
 
-    BackHandler { if (viewing) viewing = false else onBack() }
+    BackHandler {
+        when {
+            searchExpanded -> {
+                searchExpanded = false
+                focus.clearFocus()
+            }
+            viewing -> viewing = false
+            else -> onBack()
+        }
+    }
 
     val chosen = selected.toSet()
     val available = library.songs
@@ -130,29 +147,64 @@ internal fun SongPicker(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (viewing) "Adicionadas" else title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (collapsed) Modifier.widthIn(max = 148.dp).padding(end = 8.dp) else Modifier,
-                        )
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                         AnimatedVisibility(
-                            visible = collapsed,
-                            enter = expandHorizontally(tween(450, easing = FastOutSlowInEasing)) + fadeIn(tween(450, easing = FastOutSlowInEasing)),
-                            exit = shrinkHorizontally(tween(350, easing = FastOutSlowInEasing)) + fadeOut(tween(300)),
-                            modifier = Modifier.weight(1f),
+                            visible = !searchExpanded,
+                            enter = fadeIn(tween(250)),
+                            exit = fadeOut(tween(200)),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                PillSearch(query, { query = it }, Modifier.weight(1f))
-                                PickerSortButton(sort) { sort = it }
-                            }
+                            Text(
+                                if (viewing) "Adicionadas" else title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = searchExpanded,
+                            enter = expandHorizontally(
+                                expandFrom = Alignment.End,
+                                animationSpec = tween(350, easing = FastOutSlowInEasing),
+                            ) + fadeIn(tween(300)),
+                            exit = shrinkHorizontally(
+                                shrinkTowards = Alignment.End,
+                                animationSpec = tween(250, easing = FastOutSlowInEasing),
+                            ) + fadeOut(tween(200)),
+                        ) {
+                            PillSearch(
+                                query,
+                                { query = it },
+                                Modifier.fillMaxWidth().padding(end = 12.dp),
+                                focusRequester = searchFocus,
+                            )
                         }
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { if (viewing) viewing = false else onBack() }) {
+                    IconButton(onClick = {
+                        when {
+                            searchExpanded -> {
+                                searchExpanded = false
+                                focus.clearFocus()
+                            }
+                            viewing -> viewing = false
+                            else -> onBack()
+                        }
+                    }) {
                         Icon(AppIcons.Back, contentDescription = "Voltar")
+                    }
+                },
+                actions = {
+                    AnimatedVisibility(
+                        visible = collapsed && !searchExpanded,
+                        enter = expandHorizontally(tween(450, easing = FastOutSlowInEasing)) + fadeIn(tween(450, easing = FastOutSlowInEasing)),
+                        exit = shrinkHorizontally(tween(250, easing = FastOutSlowInEasing)) + fadeOut(tween(200)),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { searchExpanded = true }) {
+                                Icon(AppIcons.Search, contentDescription = "Pesquisar")
+                            }
+                            PickerSortButton(sort) { sort = it }
+                        }
                     }
                 },
             )
@@ -164,7 +216,12 @@ internal fun SongPicker(
                         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = { onViewSelected?.invoke() ?: run { viewing = !viewing } }) {
+                        TextButton(onClick = {
+                            onViewSelected?.invoke() ?: run {
+                                viewing = !viewing
+                                if (viewing) searchExpanded = false
+                            }
+                        }) {
                             Text("$viewLabel ($count)", fontWeight = FontWeight.Bold)
                         }
                         Box(Modifier.weight(1f))
