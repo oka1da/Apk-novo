@@ -144,7 +144,14 @@ class LibraryViewModel(application: Application, private val accountId: String, 
         backupStore.enabled(true)
         DriveBackups.start(getApplication(), accountId, accountEmail)
     }
-    fun pauseBackup() { backupStore.enabled(false); DriveBackups.stop(getApplication(), accountId) }
+    fun ensureAutoSync(activity: Activity, resolve: (PendingIntent) -> Unit) {
+        if (backupStore.status().enabled) {
+            resumeBackup()
+        } else if (!backupStore.isUserPaused()) {
+            authorizeDrive(activity, resolve)
+        }
+    }
+    fun pauseBackup() { backupStore.enabled(false, userInitiated = true); DriveBackups.stop(getApplication(), accountId) }
     fun backupNow(replace: Boolean = false) {
         if (!backupStore.status().enabled) return
         backupStore.phase("pending")

@@ -57,23 +57,47 @@ class DriveBackupWorker(context: Context, params: WorkerParameters) : CoroutineW
                     }
                     return@withContext Result.success()
                 }
+                var currentSnapshot = snapshot
                 val knownModified = store.prefs.getString("remoteModified", null)
                 if (remote != null && remote.modified != knownModified && action != "replace") {
-                    val contents = drive.download(remote)
-                    val details = runCatching { BackupArchive.decode(uid, contents) }.getOrNull()
-                    if (details != null) store.remote(details.second, details.first.songs.size, details.first.playlists.size)
-                    store.phase("conflict", "Há um backup existente no Drive. Escolha restaurar ou substituir antes de continuar.")
-                    return@withContext Result.success()
+                    val details = runCatching { BackupArchive.decode(uid, drive.download(remote)) }.getOrNull()
+                    if (details != null) {
+                        val (restored, backupTime) = details
+                        val hasLocalChanges = currentSnapshot.revision > store.status().uploadedRevision && currentSnapshot.revision > 0
+                        if (!hasLocalChanges) {
+                            storage.mutex.withLock {
+                                check(active()) { "A conta foi desconectada." }
+                                if (storage.read().revision != currentSnapshot.revision) {
+                                    store.phase("pending")
+                                    DriveBackups.enqueue(applicationContext, uid, email)
+                                    return@withContext Result.success()
+                                }
+                                val result = restored.copy(revision = currentSnapshot.revision + 1)
+                                storage.write(result)
+                                store.success(remote, result.revision, result.songs.size, result.playlists.size, result.toJson().toByteArray().size.toLong(), backupTime)
+                                store.prefs.edit().putLong("restoreSignal", System.currentTimeMillis()).commit()
+                            }
+                            return@withContext Result.success()
+                        }
+                        // Both local and remote changed: merge automatically and upload the combined result.
+                        storage.mutex.withLock {
+                            check(active()) { "A conta foi desconectada." }
+                            val latestLocal = storage.read()
+                            currentSnapshot = latestLocal.merge(restored).copy(revision = latestLocal.revision + 1)
+                            storage.write(currentSnapshot)
+                            store.prefs.edit().putLong("restoreSignal", System.currentTimeMillis()).commit()
+                        }
+                    }
                 }
-                if (action == "upload" && remote != null && store.status().uploadedRevision == snapshot.revision) {
+                if (action == "upload" && remote != null && store.status().uploadedRevision == currentSnapshot.revision) {
                     store.phase("ready"); return@withContext Result.success()
                 }
                 val now = System.currentTimeMillis()
-                val text = BackupArchive.encode(uid, snapshot, now)
+                val text = BackupArchive.encode(uid, currentSnapshot, now)
                 if (!active()) return@withContext Result.success()
                 val saved = drive.upload(remote, text)
-                store.success(saved, snapshot.revision, snapshot.songs.size, snapshot.playlists.size, text.toByteArray().size.toLong(), System.currentTimeMillis())
-                if (storage.mutex.withLock { storage.read().revision } != snapshot.revision) {
+                store.success(saved, currentSnapshot.revision, currentSnapshot.songs.size, currentSnapshot.playlists.size, text.toByteArray().size.toLong(), System.currentTimeMillis())
+                if (storage.mutex.withLock { storage.read().revision } != currentSnapshot.revision) {
                     store.phase("pending")
                     DriveBackups.enqueue(applicationContext, uid, email)
                 }

@@ -24,8 +24,17 @@ internal class BackupStore(context: Context, uid: String) {
         prefs.getLong("bytes", 0), prefs.getLong("uploadedRevision", -1), prefs.getString("error", null),
         prefs.getLong("remoteTime", 0), prefs.getInt("remoteSongs", 0), prefs.getInt("remoteSetlists", 0))
     fun phase(value: String, error: String? = null) { prefs.edit().putString("phase", value).putString("error", error).commit() }
-    fun enabled(value: Boolean) {
-        prefs.edit().putBoolean("enabled", value).putString("phase", if (value) "pending" else "disabled").remove("error").commit()
+    fun isUserPaused(): Boolean = prefs.getBoolean("userPaused", false)
+    fun enabled(value: Boolean, userInitiated: Boolean = false) {
+        prefs.edit()
+            .putBoolean("enabled", value)
+            .putString("phase", if (value) "pending" else "disabled")
+            .apply {
+                if (value) remove("userPaused")
+                else if (userInitiated) putBoolean("userPaused", true)
+            }
+            .remove("error")
+            .commit()
     }
     fun remote(time: Long, songs: Int, setlists: Int) {
         prefs.edit().putLong("remoteTime", time).putInt("remoteSongs", songs).putInt("remoteSetlists", setlists).commit()

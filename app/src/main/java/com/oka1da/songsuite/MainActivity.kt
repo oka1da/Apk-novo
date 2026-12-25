@@ -1,10 +1,12 @@
 package com.oka1da.songsuite
 
+import android.app.Activity
 import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -89,7 +91,16 @@ class MainActivity : ComponentActivity() {
                             viewModelFactory { initializer { LibraryViewModel(application, accountId, user?.email.orEmpty()) } }
                         }
                         val library: LibraryViewModel = viewModel(key = accountId, factory = factory)
-                        LaunchedEffect(accountId) { if (user != null) library.resumeBackup() }
+                        val autoDriveConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                            if (result.resultCode == Activity.RESULT_OK) library.driveAuthorizationResult(result.data)
+                        }
+                        LaunchedEffect(accountId) {
+                            if (user != null) {
+                                library.ensureAutoSync(this@MainActivity) { pending ->
+                                    autoDriveConsent.launch(IntentSenderRequest.Builder(pending).build())
+                                }
+                            }
+                        }
                         CifraMasterTheme(library.library.settings.theme) {
                             val lightBars = library.library.settings.theme == "light" ||
                                 (library.library.settings.theme == "system" && !isSystemInDarkTheme())
