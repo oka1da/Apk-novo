@@ -42,6 +42,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -1814,44 +1816,38 @@ fun ReaderScreen(
                 }
             }
 
-            // Pop-up centralizado estilo comercial: < diagrama grande > + "1 de N" + Usar + Ouvir
+            // Pop-up centralizado estilo comercial sem bordas: < diagrama > + Ouvir + Salvar + [✓] Trocar todos (?)
             inspectingChord?.let { target ->
                 val chord = target.chord
                 val voicings = remember(chord, selectedInstrument) { lookupVoicings(chord, selectedInstrument, maxCount = 25) }
                 val initialIdx = (target.occurrenceKey?.let { occurrenceVoicings[it] } ?: selectedVoicings[chord] ?: 0)
                     .coerceIn(0, (voicings.size - 1).coerceAtLeast(0))
                 var browseIdx by remember(target, selectedInstrument) { mutableIntStateOf(initialIdx) }
+                var applyToAll by remember(target) { mutableStateOf(target.occurrenceKey == null) }
+                var showReplaceHelp by remember(target) { mutableStateOf(false) }
                 val safeIdx = browseIdx.coerceIn(0, (voicings.size - 1).coerceAtLeast(0))
                 val currentFrets = voicings.getOrNull(safeIdx)
-                val pending = pendingVoicingChoice
 
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.52f))
-                        .clickable {
-                            pendingVoicingChoice = null
-                            inspectingChord = null
-                        },
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .clickable { inspectingChord = null },
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        shadowElevation = 16.dp,
+                        shadowElevation = 18.dp,
                         modifier = Modifier
                             .padding(horizontal = 24.dp)
-                            .widthIn(max = 340.dp)
+                            .widthIn(max = 356.dp)
                             .fillMaxWidth()
                             .clickable(enabled = false) {},
                     ) {
                         Box(Modifier.fillMaxWidth()) {
                             IconButton(
-                                onClick = {
-                                    pendingVoicingChoice = null
-                                    inspectingChord = null
-                                },
+                                onClick = { inspectingChord = null },
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(6.dp)
@@ -1868,9 +1864,9 @@ fun ReaderScreen(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                                    .padding(horizontal = 20.dp, vertical = 20.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
@@ -1903,10 +1899,8 @@ fun ReaderScreen(
                                         onClick = { if (safeIdx > 0) browseIdx = safeIdx - 1 },
                                         enabled = safeIdx > 0,
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Color.Transparent,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (safeIdx > 0) 0.55f else 0.2f),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                                            alpha = if (safeIdx > 0) 0.9f else 0.35f,
                                         ),
                                         modifier = Modifier.size(40.dp),
                                     ) {
@@ -1936,10 +1930,8 @@ fun ReaderScreen(
                                         onClick = { if (safeIdx < voicings.lastIndex) browseIdx = safeIdx + 1 },
                                         enabled = safeIdx < voicings.lastIndex,
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Color.Transparent,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (safeIdx < voicings.lastIndex) 0.55f else 0.2f),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                                            alpha = if (safeIdx < voicings.lastIndex) 0.9f else 0.35f,
                                         ),
                                         modifier = Modifier.size(40.dp),
                                     ) {
@@ -1954,100 +1946,110 @@ fun ReaderScreen(
                                     }
                                 }
 
-                                if (pending != null) {
-                                    val (pTarget, pIdx) = pending
-                                    Column(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                Surface(
+                                    onClick = { playChordAudio(chord, selectedInstrument, currentFrets) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        Icon(
+                                            AppIcons.Play,
+                                            contentDescription = "Ouvir acorde",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(15.dp),
+                                        )
                                         Text(
-                                            "Usar forma ${pIdx + 1} de ${pTarget.chord}?",
+                                            "Ouvir acorde",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                         )
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    }
+                                }
+
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Surface(
+                                        onClick = {
+                                            if (applyToAll || target.occurrenceKey == null) {
+                                                selectedVoicings = selectedVoicings + (chord to safeIdx)
+                                            } else {
+                                                occurrenceVoicings = occurrenceVoicings + (target.occurrenceKey to safeIdx)
+                                            }
+                                            inspectingChord = null
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = HIGHLIGHT_ORANGE,
+                                        modifier = Modifier.height(40.dp),
+                                    ) {
+                                        Box(
+                                            Modifier.padding(horizontal = 22.dp),
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    pTarget.occurrenceKey?.let { key ->
-                                                        occurrenceVoicings = occurrenceVoicings + (key to pIdx)
-                                                    }
-                                                    pendingVoicingChoice = null
-                                                    inspectingChord = null
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(12.dp),
-                                            ) {
-                                                Text("Somente este", fontSize = 12.sp, maxLines = 1)
-                                            }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    selectedVoicings = selectedVoicings + (pTarget.chord to pIdx)
-                                                    pendingVoicingChoice = null
-                                                    inspectingChord = null
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(12.dp),
-                                            ) {
-                                                Text("Todos da cifra", fontSize = 12.sp, color = HIGHLIGHT_ORANGE, maxLines = 1)
-                                            }
+                                            Text(
+                                                "Salvar",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                            )
                                         }
                                     }
-                                } else {
+
                                     Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { applyToAll = !applyToAll }
+                                            .padding(end = 2.dp),
                                     ) {
-                                        Surface(
-                                            onClick = {
-                                                if (target.occurrenceKey != null) {
-                                                    pendingVoicingChoice = target to safeIdx
-                                                } else {
-                                                    selectedVoicings = selectedVoicings + (chord to safeIdx)
-                                                    inspectingChord = null
-                                                }
-                                            },
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = HIGHLIGHT_ORANGE.copy(alpha = 0.16f),
-                                            border = BorderStroke(1.dp, HIGHLIGHT_ORANGE.copy(alpha = 0.7f)),
-                                            modifier = Modifier.weight(1f).height(44.dp),
+                                        Checkbox(
+                                            checked = applyToAll,
+                                            onCheckedChange = { applyToAll = it },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = HIGHLIGHT_ORANGE,
+                                                checkmarkColor = Color.White,
+                                            ),
+                                            modifier = Modifier.size(36.dp),
+                                        )
+                                        Text(
+                                            "Trocar todos",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        IconButton(
+                                            onClick = { showReplaceHelp = !showReplaceHelp },
+                                            modifier = Modifier.size(28.dp),
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    "Usar",
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = HIGHLIGHT_ORANGE,
-                                                )
-                                            }
+                                            Icon(
+                                                AppIcons.Help,
+                                                contentDescription = "Como funciona",
+                                                tint = if (showReplaceHelp) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
+                                            )
                                         }
-                                        Surface(
-                                            onClick = { playChordAudio(chord, selectedInstrument, currentFrets) },
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = Color.Transparent,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                                            modifier = Modifier.weight(1f).height(44.dp),
-                                        ) {
-                                            Row(
-                                                Modifier.fillMaxSize(),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Icon(
-                                                    AppIcons.Play,
-                                                    contentDescription = "Ouvir acorde",
-                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                                Text(
-                                                    "Ouvir",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                            }
-                                        }
+                                    }
+                                }
+
+                                AnimatedVisibility(visible = showReplaceHelp) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            "Marcado: troca a forma de todos os acordes $chord desta música. Desmarcado: altera somente o acorde selecionado.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
                                     }
                                 }
                             }
