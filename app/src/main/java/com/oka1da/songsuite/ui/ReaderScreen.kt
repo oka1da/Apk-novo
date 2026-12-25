@@ -524,7 +524,7 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
             val rel = barreFretVal - startFret + 1
             if (rel in 1..4) {
                 val cy = topPad + (rel - 0.5f) * rowStep
-                val barH = 9.5.dp.toPx()
+                val barH = 8.2.dp.toPx()
                 val x1 = leftPad + barreRange.first * colStep - barH / 2f
                 val x2 = leftPad + barreRange.last * colStep + barH / 2f
                 drawRoundRect(
@@ -535,7 +535,7 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
                 )
                 val numLayout = textMeasurer.measure(
                     text = "1",
-                    style = TextStyle(color = fingerTextColor, fontSize = 7.5.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = fingerTextColor, fontSize = 6.8.sp, fontWeight = FontWeight.Bold),
                 )
                 drawText(
                     textLayoutResult = numLayout,
@@ -545,7 +545,7 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
         }
 
         // Marcadores (X / O) e dedos com numeração
-        val dotRadius = 4.9.dp.toPx()
+        val dotRadius = 4.2.dp.toPx()
         for (s in 0 until stringCount) {
             val x = leftPad + s * colStep
             val fret = frets[s]
@@ -571,7 +571,7 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
                     if (finger != null && dotHighlight == null) {
                         val numLayout = textMeasurer.measure(
                             text = finger.toString(),
-                            style = TextStyle(color = fingerTextColor, fontSize = 7.5.sp, fontWeight = FontWeight.Bold),
+                            style = TextStyle(color = fingerTextColor, fontSize = 6.8.sp, fontWeight = FontWeight.Bold),
                         )
                         drawText(
                             textLayoutResult = numLayout,
