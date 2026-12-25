@@ -81,8 +81,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -521,10 +524,12 @@ fun SongEditorScreen(
                 )
             }
         } else {
-            // Tela cheia sem rolagem horizontal, centralizada na tela com margem lateral de 12.dp
+            // Tela cheia clicável em qualquer área (inclusive até o fim da linha de acordes); bloco centralizado com margem lateral de 12.dp
             val currentContent by rememberUpdatedState(content)
             val currentLayout by rememberUpdatedState(textLayout)
             val currentFieldOffset by rememberUpdatedState(fieldOffsetInViewport)
+            val edgeSlopPx = with(density) { 8.dp.toPx() }
+            val touchSlopPx = with(density) { 12.dp.toPx() }
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
@@ -542,21 +547,34 @@ fun SongEditorScreen(
                             .fillMaxWidth()
                             .heightIn(min = minAreaHeight)
                             .pointerInput(Unit) {
-                                detectTapGestures { tap ->
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    val up = waitForUpOrCancellation(pass = PointerEventPass.Initial) ?: return@awaitEachGesture
+                                    val moved = kotlin.math.hypot(
+                                        (up.position.x - down.position.x).toDouble(),
+                                        (up.position.y - down.position.y).toDouble(),
+                                    )
+                                    if (moved > touchSlopPx) return@awaitEachGesture
+                                    val tap = up.position
                                     editorFocus.requestFocus()
                                     keyboard?.show()
-                                    val layout = currentLayout ?: return@detectTapGestures
+                                    val layout = currentLayout ?: return@awaitEachGesture
                                     val localX = (tap.x - currentFieldOffset.first).coerceAtLeast(0f)
                                     val localY = (tap.y - currentFieldOffset.second).coerceAtLeast(0f)
                                     val line = layout.getLineForVerticalPosition(localY)
-                                    val pastEnd = localX > layout.getLineRight(line)
+                                    val pastEnd = localX > layout.getLineRight(line) + edgeSlopPx
                                     tappedPastLineEnd = pastEnd
-                                    val offset = when {
-                                        pastEnd -> layout.getLineEnd(line, visibleEnd = true)
-                                        localX < layout.getLineLeft(line) -> layout.getLineStart(line)
-                                        else -> layout.getOffsetForPosition(Offset(localX, localY))
+                                    if (pastEnd) {
+                                        val endOffset = layout.getLineEnd(line, visibleEnd = true)
+                                            .coerceIn(0, currentContent.length)
+                                        fieldState = fieldState.copy(selection = TextRange(endOffset))
+                                    } else if (tap.x < currentFieldOffset.first || tap.y > currentFieldOffset.second + layout.size.height) {
+                                        val offset = when {
+                                            localX < layout.getLineLeft(line) -> layout.getLineStart(line)
+                                            else -> layout.getOffsetForPosition(Offset(localX, localY))
+                                        }
+                                        fieldState = fieldState.copy(selection = TextRange(offset.coerceIn(0, currentContent.length)))
                                     }
-                                    fieldState = fieldState.copy(selection = TextRange(offset.coerceIn(0, currentContent.length)))
                                 }
                             },
                         contentAlignment = Alignment.TopCenter,
@@ -564,9 +582,9 @@ fun SongEditorScreen(
                         BasicTextField(
                             value = fieldState,
                             onValueChange = { updated ->
-                                tappedPastLineEnd = false
                                 val prevText = fieldState.text
                                 if (updated.text != prevText) {
+                                    tappedPastLineEnd = false
                                     undoStack.add(prevText)
                                     if (undoStack.size > 40) undoStack.removeAt(0)
                                     redoStack.clear()
