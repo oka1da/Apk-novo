@@ -531,25 +531,7 @@ private fun LazyListScope.groups(
 
     if (selectedGroup != null) {
         val members = sortedSongs(groups[selectedGroup].orEmpty(), if (sortMode == "za") "za" else "az")
-        item(key = "group-detail:$pill:$selectedGroup") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Voltar aos grupos de $pill") }
-                    Text(pill, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                }
-                Text(selectedGroup, modifier = Modifier.padding(start = 48.dp),
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 48.dp).graphicsLayer { alpha = fade() },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(songCount(members.size), modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    sortAction()
-                    groupMoreAction()
-                }
-            }
-        }
+        header(selectedGroup, members.size, sort = sortAction, more = groupMoreAction, fade = fade, onBack = onBack)
         songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen)
         return
     }
@@ -608,18 +590,21 @@ private fun Page(
 
 private fun LazyListScope.header(title: String, count: Int, action: String? = null,
     onAction: () -> Unit = {}, sort: (@Composable () -> Unit)? = null, more: (@Composable () -> Unit)? = null,
-    fade: (() -> Float)? = null) {
-    item(key = "header:$title") {
+    fade: (() -> Float)? = null, onBack: (() -> Unit)? = null) {
+    item(key = "header:$title:${onBack != null}") {
         Row(
             // Altura mínima igual com ou sem botão, para as margens das seções ficarem iguais
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
+                .padding(start = if (onBack != null) 4.dp else 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
                 .heightIn(min = 48.dp)
                 .graphicsLayer { if (fade != null) alpha = fade() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("$title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (onBack != null) {
+                IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Voltar") }
+            }
+            Text("$title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (action != null) TextButton(onClick = onAction) { Text(action) }
             sort?.invoke()
             more?.invoke()
