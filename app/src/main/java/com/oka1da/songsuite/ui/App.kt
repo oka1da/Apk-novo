@@ -95,6 +95,45 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
     }
 
     val library = viewModel.library
+    val route = when {
+        settingsOpen -> "settings"
+        accountOpen -> "account"
+        editSongId != null -> "editSong:$editSongId"
+        editPlaylistId != null -> "editPlaylist:$editPlaylistId"
+        songId != null && library.song(songId) != null -> "song:$songId"
+        pickingTabId != null -> "picking:$pickingTabId"
+        playlistId != null -> "playlist:$playlistId"
+        dockTab != DockTab.Home -> "dock:${dockTab.name}"
+        else -> "home"
+    }
+    var routeHistory by rememberSaveable { mutableStateOf(listOf("home")) }
+    val homeReturnsToRoute = route == "home" && routeHistory.size > 1 && routeHistory[routeHistory.lastIndex - 1] != "home"
+    LaunchedEffect(route) {
+        if (routeHistory.lastOrNull() != route) routeHistory = routeHistory + route
+    }
+    fun goBack() {
+        if (routeHistory.size < 2) return
+        val previous = routeHistory[routeHistory.lastIndex - 1]
+        routeHistory = routeHistory.dropLast(1)
+        accountOpen = false
+        settingsOpen = false
+        editSongId = null
+        editPlaylistId = null
+        songId = null
+        pickingTabId = null
+        playlistId = null
+        dockTab = DockTab.Home
+        when {
+            previous == "account" -> accountOpen = true
+            previous == "settings" -> settingsOpen = true
+            previous.startsWith("editSong:") -> editSongId = previous.substringAfter(':')
+            previous.startsWith("editPlaylist:") -> editPlaylistId = previous.substringAfter(':')
+            previous.startsWith("song:") -> songId = previous.substringAfter(':')
+            previous.startsWith("picking:") -> pickingTabId = previous.substringAfter(':')
+            previous.startsWith("playlist:") -> playlistId = previous.substringAfter(':')
+            previous.startsWith("dock:") -> dockTab = DockTab.entries.firstOrNull { it.name == previous.substringAfter(':') } ?: DockTab.Home
+        }
+    }
     val queue =
         if (queueId == QUICK_QUEUE) {
             library.songsByIds(library.quickQueue)
@@ -143,13 +182,13 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
     }
 
     // Arrastar só fecha o menu, para não disputar o gesto com as abas
+    BackHandler(enabled = (route != "home" || (homeReturnsToRoute && !searching)) && !drawer.isOpen) { goBack() }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = drawer.isOpen,
         drawerContent = { AppDrawer(::onDrawerAction, onClose = { scope.launch { drawer.close() } },
-            accountName = accountName, accountEmail = accountEmail, onSignOut = onSignOut,
-            onAccount = { accountOpen = true }, theme = library.settings.theme,
+            theme = library.settings.theme,
             onTheme = { mode -> viewModel.update { it.copy(settings = it.settings.copy(theme = mode)) } },
             drawerOpen = drawer.isOpen) },
     ) {
@@ -167,7 +206,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     onCustomTabs = { from, to -> viewModel.update { current ->
                         current.copy(customTabs = current.customTabs.toMutableList().apply { add(to, removeAt(from)) })
                     } },
-                    onBack = { settingsOpen = false },
+                    onBack = ::goBack,
                 )
                 accountOpen -> AccountScreen(
                     name = accountName, email = accountEmail, photo = accountPhoto, library = library,
@@ -182,20 +221,20 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     onPause = viewModel::pauseBackup,
                     onBackup = { viewModel.backupNow() }, onRestore = viewModel::restoreBackup,
                     onReplace = { viewModel.backupNow(replace = true) },
-                    onSignOut = onSignOut, onBack = { accountOpen = false }, guest = guest,
+                    onSignOut = onSignOut, onBack = ::goBack, guest = guest,
                 )
                 editingSong != null -> {
                     key(editingSong) {
                         SongEditorScreen(
                             song = library.song(editingSong),
-                            onClose = { editSongId = null },
+                            onClose = ::goBack,
                             onSave = { draft ->
-                                viewModel.update("Cifra salva.", onSaved = { editSongId = null }) {
+                                viewModel.update("Cifra salva.", onSaved = ::goBack) {
                                     it.saveSong(editingSong, draft, System.currentTimeMillis())
                                 }
                             },
                             onDelete = {
-                                viewModel.update("Cifra excluída.", onSaved = { editSongId = null }) {
+                                viewModel.update("Cifra excluída.", onSaved = ::goBack) {
                                     it.deleteSong(editingSong, System.currentTimeMillis())
                                 }
                             },
@@ -209,14 +248,14 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                             playlist = library.playlists.firstOrNull { it.id == editingPlaylist },
                             library = library,
                             draft = draftSongs,
-                            onClose = { editPlaylistId = null },
+                            onClose = ::goBack,
                             onSave = { name, ids ->
-                                viewModel.update("Setlist salvo.", onSaved = { editPlaylistId = null }) {
+                                viewModel.update("Setlist salvo.", onSaved = ::goBack) {
                                     it.savePlaylist(editingPlaylist, name, ids, System.currentTimeMillis())
                                 }
                             },
                             onDelete = {
-                                viewModel.update("Setlist excluído.", onSaved = { editPlaylistId = null }) {
+                                viewModel.update("Setlist excluído.", onSaved = ::goBack) {
                                     it.deletePlaylist(editingPlaylist, System.currentTimeMillis())
                                 }
                             },
@@ -226,7 +265,6 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
 
                 song != null -> {
                     key(song.id, queueIndex) {
-                        BackHandler { songId = null }
                         val next = queue.getOrNull(queueIndex + 1)
                         ReaderScreen(
                             song = song,
@@ -235,7 +273,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                             onNext = { next?.let { open(it, queueId, queueIndex + 1) } },
                             onToggleFavorite = { viewModel.update { it.toggleFavorite(song.id) } },
                             onEdit = { editSongId = song.id },
-                            onBack = { songId = null },
+                            onBack = ::goBack,
                             fontSize = library.settings.readerFontSize,
                             speed = library.settings.readerSpeed,
                             onFontSize = { value -> viewModel.update { it.copy(settings = it.settings.copy(readerFontSize = value)) } },
@@ -259,7 +297,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     }
                     fun done() {
                         focusTabId = id
-                        pickingTabId = null
+                        goBack()
                     }
                     key(id) {
                         SongPicker(
@@ -284,13 +322,12 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                 }
 
                 openPlaylist != null -> {
-                    BackHandler { playlistId = null }
                     PlaylistScreen(
                         name = openPlaylist.name,
                         songs = library.songsOf(openPlaylist),
                         onOpen = { index, item -> open(item, openPlaylist.id, index) },
                         onEdit = { editPlaylistId = openPlaylist.id },
-                        onBack = { playlistId = null },
+                        onBack = ::goBack,
                     )
                 }
 
@@ -327,6 +364,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 onOpenAccount = { accountOpen = true },
                                 onSearchHistory = { terms -> viewModel.update { it.copy(settings = it.settings.copy(recentSearches = terms)) } },
                                 drawerOpen = drawer.isOpen,
+                                suspendLocalBack = homeReturnsToRoute && !searching,
                             )
                         }
                     } else if (dockTab == DockTab.Queue) {
@@ -342,13 +380,12 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                                 ?.let { open(it, QUICK_QUEUE, index) }
                                         },
                                         onCreatePlaylist = ::newPlaylist,
-                                        onBack = { dockTab = DockTab.Home },
+                                        onBack = ::goBack,
                                     )
                                 }
                             }
                         }
                     } else {
-                        BackHandler { dockTab = DockTab.Home }
                         ComingSoonScreen(dockTab)
                     }
                     if (dockTab != DockTab.Home || !searching) {
@@ -373,6 +410,5 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
             )
         }
     }
-    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     dialog?.let { DrawerDialog(it, onDismiss = { dialog = null }) }
 }

@@ -94,7 +94,6 @@ internal fun AccountScreen(
                     Text("Último backup: " + if (backup.lastSuccess > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(backup.lastSuccess)) else "ainda não realizado")
                     if (backup.lastSuccess > 0) Text("No último backup: ${backup.songs} cifras • ${backup.setlists} setlists • ${backup.bytes / 1024} KB",
                         style = MaterialTheme.typography.bodySmall)
-                    Text("Salva cifras, setlists, favoritas, fila, pílulas e preferências após cada alteração. Sem internet, o envio fica na fila.", style = MaterialTheme.typography.bodySmall)
                     if (backup.remoteTime > 0) Text("Backup encontrado no Drive: " +
                         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(backup.remoteTime)) +
                         " • ${backup.remoteSongs} cifras • ${backup.remoteSetlists} setlists", style = MaterialTheme.typography.bodySmall)
@@ -107,12 +106,10 @@ internal fun AccountScreen(
                         OutlinedButton(onClick = { confirmation = "restore" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Restaurar do Drive") }
                         if (backup.phase == "conflict") TextButton(onClick = { confirmation = "replace" }) { Text("Substituir backup do Drive por este aparelho") }
                     }
-                    Text("Pausar não apaga o backup. A restauração substitui os dados locais e as preferências deste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             HorizontalDivider()
             OutlinedButton(onClick = { confirmation = "signout" }, modifier = Modifier.fillMaxWidth()) { Text(if (guest) "Entrar com Google" else "Sair da conta") }
-            Text(if (guest) "Os dados locais não são enviados ao Drive. Exporte um backup antes de trocar de conta; você pode importá-lo depois." else "O backup é vinculado a esta conta Google. Não substitui a sincronização entre aparelhos; backups existentes são preservados até você decidir restaurar ou substituir.", style = MaterialTheme.typography.bodySmall)
         }
     }
     confirmation?.let { action ->

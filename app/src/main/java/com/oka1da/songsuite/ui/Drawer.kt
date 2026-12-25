@@ -58,32 +58,21 @@ private fun appVersion(): String {
 fun AppDrawer(
     onAction: (DrawerAction) -> Unit,
     onClose: () -> Unit,
-    accountName: String,
-    accountEmail: String,
-    onSignOut: () -> Unit,
-    onAccount: () -> Unit,
     theme: String,
     onTheme: (String) -> Unit,
     drawerOpen: Boolean,
 ) {
     var page by remember { mutableStateOf("main") }
-    var confirmSignOut by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(drawerOpen) { if (!drawerOpen) page = "main" }
     androidx.activity.compose.BackHandler(enabled = drawerOpen && page != "main") { page = "main" }
-    if (confirmSignOut) AlertDialog(
-        onDismissRequest = { confirmSignOut = false },
-        title = { Text(if (accountEmail.isBlank()) "Entrar com Google?" else "Sair da conta?") },
-        text = { Text(if (accountEmail.isBlank()) "Os dados locais ficam neste aparelho. Exporte um backup para levá-los à conta Google." else "Sua biblioteca continuará salva neste aparelho para esta conta.") },
-        confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Continuar") } },
-        dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancelar") } },
-    )
     ModalDrawerSheet(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (page == "main") "SongSuite" else when (page) {
                 "add" -> "Adicionar ou importar"; "backup" -> "Backup e restauração"; else -> "Configurações"
             }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (page == "main") IconButton(onClick = { onTheme(if (theme == "light") "dark" else "light") }) {
-                Icon(AppIcons.Settings, "Alternar tema claro ou escuro")
+                Icon(if (theme == "light") AppIcons.Moon else AppIcons.Sun,
+                    if (theme == "light") "Ativar tema escuro" else "Ativar tema claro")
             }
             IconButton(onClick = onClose) { Icon(AppIcons.Close, "Fechar menu") }
         }
@@ -102,7 +91,6 @@ fun AppDrawer(
                 }
                 when (current) {
                     "main" -> {
-                        DrawerRow("Conta Google", AppIcons.Info) { onClose(); onAccount() }
                         DrawerRow("Adicionar ou importar", AppIcons.Plus) { page = "add" }
                         DrawerRow("Backup e restauração", AppIcons.Import) { page = "backup" }
                         DrawerRow("Configurações", AppIcons.Settings) { onAction(DrawerAction.Settings) }
@@ -112,10 +100,6 @@ fun AppDrawer(
                         DrawerRow("Ajuda", AppIcons.Help) { onAction(DrawerAction.Help) }
                         DrawerRow("Privacidade", AppIcons.Shield) { onAction(DrawerAction.Privacy) }
                         DrawerRow("Sobre", AppIcons.Info) { onAction(DrawerAction.About) }
-                        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                        Text(accountName.ifBlank { "Sua conta" }, style = MaterialTheme.typography.titleSmall)
-                        if (accountEmail.isNotBlank()) Text(accountEmail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { confirmSignOut = true }) { Text(if (accountEmail.isBlank()) "Entrar com Google" else "Sair da conta") }
                     }
                     "add" -> {
                         DrawerRow("Nova cifra", AppIcons.NewSong) { onAction(DrawerAction.NewSong) }
@@ -125,7 +109,6 @@ fun AppDrawer(
                     "backup" -> {
                         DrawerRow("Exportar backup JSON", AppIcons.Export) { onAction(DrawerAction.Export) }
                         DrawerRow("Importar backup JSON", AppIcons.Import) { onAction(DrawerAction.Import) }
-                        DrawerRow("Gerenciar backup no Drive", AppIcons.Settings) { onClose(); onAccount() }
                     }
                 }
             }
