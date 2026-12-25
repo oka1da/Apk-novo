@@ -1648,6 +1648,7 @@ private fun StartOverview(
 
     var expandedPlaylists by rememberSaveable { mutableStateOf(false) }
     var gridPlaylists by rememberSaveable { mutableStateOf(false) }
+    var expandedRecent by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val recentSongs = remember(library.songs, library.recents) {
@@ -1657,24 +1658,57 @@ private fun StartOverview(
     Page { listState ->
         var nextIndex = 0
         if (library.settings.showRecent && recentSongs.isNotEmpty()) {
-            header("Últimas tocadas", recentSongs.size)
+            header(
+                "Últimas tocadas",
+                recentSongs.size,
+                action = if (recentSongs.size > 3) {
+                    if (expandedRecent) "Recolher" else "Ver todas"
+                } else null,
+                onAction = { expandedRecent = !expandedRecent },
+            )
             nextIndex += 1
-            item(key = "overview-recent-carousel") {
-                LazyRow(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 0.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    items(recentSongs, key = { "recent:${it.id}" }) { song ->
-                        RecentCarouselCard(
-                            song = song,
-                            onClick = { onSong(song) },
-                            onLongPress = { onLongPressSong(song) },
-                        )
+            if (expandedRecent) {
+                // Grade de 3 colunas: limita a 9 (3x3) quando há 10 para fechar o layout inteiro
+                val gridRecent = if (recentSongs.size == 10) recentSongs.take(9) else recentSongs
+                val rows = gridRecent.chunked(3)
+                items(rows, key = { row -> "recent-grid:${row.joinToString(":") { it.id }}" }) { row ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        row.forEach { song ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                RecentCarouselCard(
+                                    song = song,
+                                    onClick = { onSong(song) },
+                                    onLongPress = { onLongPressSong(song) },
+                                )
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
+                nextIndex += rows.size
+            } else {
+                item(key = "overview-recent-carousel") {
+                    LazyRow(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 0.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        items(recentSongs, key = { "recent:${it.id}" }) { song ->
+                            RecentCarouselCard(
+                                song = song,
+                                onClick = { onSong(song) },
+                                onLongPress = { onLongPressSong(song) },
+                            )
+                        }
+                    }
+                }
+                nextIndex += 1
             }
-            nextIndex += 1
         }
         if (library.playlists.isNotEmpty()) {
             val headerIndex = nextIndex
