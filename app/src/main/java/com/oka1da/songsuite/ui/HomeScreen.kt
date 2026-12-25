@@ -55,7 +55,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +76,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,7 +110,6 @@ fun HomeScreen(
     onOpenSong: (Song) -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
     onPlayPlaylist: (Playlist) -> Unit,
-    onNewSong: () -> Unit,
     onNewPlaylist: () -> Unit,
     onExport: () -> Unit = {},
     searching: Boolean,
@@ -359,7 +360,7 @@ fun HomeScreen(
                     }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { outerPage ->
                         if (outerPage == 0) {
-                            StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewSong, onNewPlaylist,
+                            StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewPlaylist,
                                 onAll = { scope.launch { pager.animateScrollToPage(1) } },
                                 onSetlists = { scope.launch { pager.animateScrollToPage(2) } },
                             )
@@ -378,21 +379,26 @@ fun HomeScreen(
                             PillOverflowMenu(pagePill, pillOverflowOptions(pagePill, pageCustomId))
                         }
                         val contentKey = "$pageReset:$pageKey:${selectedGroupName.takeIf { selectedGroupPill == pagePill }}"
-                        Page(contentKey = contentKey, onScrollChanged = { scrolled ->
+                        val collapsePx = with(LocalDensity.current) { 56.dp.toPx() }
+                        Page(contentKey = contentKey, collapsePx = collapsePx, onScrollChanged = { scrolled ->
                             if (collapsedTabs[pageKey] != scrolled) collapsedTabs = collapsedTabs + (pageKey to scrolled)
-                        }) {
+                        }) { listState ->
+                            val headerFade: () -> Float = {
+                                if (listState.firstVisibleItemIndex > 0) 0f
+                                else (1f - listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
+                            }
                             val playlists =
                                 if (pillNames.getOrNull(page) == "Setlists") library.playlists.filter { term in searchable(it.name) } else library.playlists
                             val noMatch = "Nada encontrado."
                             when (pillNames.getOrNull(page)) {
                                 "Todas" -> {
                                     val songs = sortedSongs(library.songs.filter(::matches), pageSort, library.recents)
-                                    header("Todas as músicas", songs.size, sort = sortAction, more = moreAction)
+                                    header("Todas as músicas", songs.size, sort = sortAction, more = moreAction, fade = headerFade)
                                     songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong)
                                 }
                                 "Setlists" -> {
                                     val orderedPlaylists = sortedPlaylists(playlists, pageSort)
-                                    header("Meus setlists", playlists.size, sort = sortAction, more = moreAction)
+                                    header("Meus setlists", playlists.size, sort = sortAction, more = moreAction, fade = headerFade)
                                     if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
                                     items(orderedPlaylists, key = { "pl:${it.id}" }) { playlist ->
                                         PlaylistCard(
@@ -405,7 +411,7 @@ fun HomeScreen(
                                 }
                                 "Favoritas" -> {
                                     val favorites = sortedSongs(library.songsByIds(library.favorites).filter(::matches), pageSort, library.recents)
-                                    header("Favoritas", favorites.size, sort = sortAction, more = moreAction)
+                                    header("Favoritas", favorites.size, sort = sortAction, more = moreAction, fade = headerFade)
                                     songRows(
                                         favorites,
                                         if (term.isEmpty()) "Toque em ☆ numa cifra para favoritar." else noMatch,
@@ -417,6 +423,7 @@ fun HomeScreen(
                                     groupMoreAction = {
                                         PillOverflowMenu(pillNames[page], pillOverflowOptions(pillNames[page], inGroup = true))
                                     },
+                                    fade = headerFade,
                                     selectedGroupName.takeIf { selectedGroupPill == pillNames[page] },
                                     onSelect = { name -> selectedGroupPill = pillNames[page]; selectedGroupName = name },
                                     onBack = { selectedGroupPill = null; selectedGroupName = null },
@@ -426,7 +433,7 @@ fun HomeScreen(
                                     val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
                                     val songs = sortedSongs(library.songsByIds(pill.songIds), pageSort, library.recents)
                                     val lists = sortedPlaylists(library.playlists.filter { it.id in pill.playlistIds }, pageSort)
-                                    header(pill.name, songs.size + lists.size, sort = sortAction, more = moreAction)
+                                    header(pill.name, songs.size + lists.size, sort = sortAction, more = moreAction, fade = headerFade)
                                     val foundLists = lists.filter { term in searchable(it.name) }
                                     val foundSongs = songs.filter(::matches)
                                     if (foundLists.isEmpty() && foundSongs.isEmpty()) {
@@ -512,6 +519,7 @@ private fun LazyListScope.groups(
     sortAction: @Composable () -> Unit,
     moreAction: @Composable () -> Unit,
     groupMoreAction: @Composable () -> Unit,
+    fade: () -> Float,
     selectedGroup: String?,
     onSelect: (String) -> Unit,
     onBack: () -> Unit,
@@ -531,7 +539,10 @@ private fun LazyListScope.groups(
                 }
                 Text(selectedGroup, modifier = Modifier.padding(start = 48.dp),
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth().padding(start = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 48.dp).graphicsLayer { alpha = fade() },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(songCount(members.size), modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     sortAction()
@@ -542,7 +553,7 @@ private fun LazyListScope.groups(
         songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen)
         return
     }
-    header(pill, groups.size, sort = sortAction, more = moreAction)
+    header(pill, groups.size, sort = sortAction, more = moreAction, fade = fade)
     if (groups.isEmpty()) empty(if (term.isEmpty()) "Nenhuma música ainda." else "Nada encontrado.")
     sortedGroups(groups, sortMode).forEach { (name, members) ->
         val id = "$pill:$name"
@@ -575,25 +586,37 @@ private fun SongCard(song: Song, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Page(contentKey: Any = Unit, onScrollChanged: (Boolean) -> Unit = {}, content: LazyListScope.() -> Unit) {
+private fun Page(
+    contentKey: Any = Unit,
+    collapsePx: Float = 0f,
+    onScrollChanged: (Boolean) -> Unit = {},
+    content: LazyListScope.(LazyListState) -> Unit,
+) {
     key(contentKey) {
         val state = rememberLazyListState()
         val currentOnScrollChanged by rememberUpdatedState(onScrollChanged)
-        LaunchedEffect(state) {
-            snapshotFlow { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 72 }
-                .collect { currentOnScrollChanged(it) }
+        LaunchedEffect(state, collapsePx) {
+            if (collapsePx > 0f) {
+                snapshotFlow { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset >= collapsePx }
+                    .collect { currentOnScrollChanged(it) }
+            }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = state,
-            contentPadding = PaddingValues(bottom = 104.dp), content = content) // espaço do dock
+        LazyColumn(Modifier.fillMaxSize().fadingEdges(), state = state,
+            contentPadding = PaddingValues(bottom = 104.dp)) { content(state) } // espaço do dock
     }
 }
 
 private fun LazyListScope.header(title: String, count: Int, action: String? = null,
-    onAction: () -> Unit = {}, sort: (@Composable () -> Unit)? = null, more: (@Composable () -> Unit)? = null) {
+    onAction: () -> Unit = {}, sort: (@Composable () -> Unit)? = null, more: (@Composable () -> Unit)? = null,
+    fade: (() -> Float)? = null) {
     item(key = "header:$title") {
         Row(
             // Altura mínima igual com ou sem botão, para as margens das seções ficarem iguais
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp).heightIn(min = 48.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
+                .heightIn(min = 48.dp)
+                .graphicsLayer { if (fade != null) alpha = fade() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("$title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -639,7 +662,7 @@ private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onP
 @Composable
 private fun StartOverview(
     library: Library, onSong: (Song) -> Unit, onPlaylist: (Playlist) -> Unit, onPlayPlaylist: (Playlist) -> Unit,
-    onNewSong: () -> Unit, onNewPlaylist: () -> Unit, onAll: () -> Unit, onSetlists: () -> Unit,
+    onNewPlaylist: () -> Unit, onAll: () -> Unit, onSetlists: () -> Unit,
 ) {
     if (library.songs.isEmpty() && library.playlists.isEmpty()) {
         Box(
@@ -674,17 +697,13 @@ private fun StartOverview(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Adicione suas cifras ou monte um setlist para tocar ao vivo com rolagem automática e transposição.",
+                        "Importe suas cifras ou monte um setlist para tocar ao vivo com rolagem automática e transposição.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(24.dp))
-                    Button(onClick = onNewSong, modifier = Modifier.fillMaxWidth()) {
-                        Text("Adicionar primeira cifra")
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onNewPlaylist, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onNewPlaylist, modifier = Modifier.fillMaxWidth()) {
                         Text("Criar setlist")
                     }
                 }
@@ -711,6 +730,5 @@ private fun StartOverview(
             header("Últimas tocadas", library.recents.size)
             songRows(recentSongs, "", onSong)
         }
-        item { TextButton(onClick = onNewSong, modifier = Modifier.padding(16.dp)) { Text("+ Nova cifra") } }
     }
 }

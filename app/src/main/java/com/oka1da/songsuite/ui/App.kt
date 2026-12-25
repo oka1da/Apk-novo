@@ -143,7 +143,6 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
     fun onDrawerAction(action: DrawerAction) {
         scope.launch { drawer.close() }
         when (action) {
-            DrawerAction.NewSong -> editSongId = newId("song")
             DrawerAction.NewPlaylist -> newPlaylist()
             DrawerAction.Import -> if (!viewModel.loading) importBackup()
             DrawerAction.Export -> if (!viewModel.loading) exporter.launch("ciframaster-backup.json")
@@ -316,7 +315,6 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 onPlayPlaylist = { playlist ->
                                     library.songsOf(playlist).firstOrNull()?.let { open(it, playlist.id) }
                                 },
-                                onNewSong = { editSongId = newId("song") },
                                 onNewPlaylist = { newPlaylist() },
                                 onExport = { if (!viewModel.loading) exporter.launch("ciframaster-backup.json") },
                                 searching = searching,

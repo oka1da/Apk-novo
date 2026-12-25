@@ -95,7 +95,7 @@ internal fun QueueScreen(
                 MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding).fadingEdges()) {
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
                 ListItem(
                     headlineContent = { Text("${index + 1}. ${song.title}") },

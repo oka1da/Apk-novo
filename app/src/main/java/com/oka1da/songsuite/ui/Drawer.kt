@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 enum class DrawerAction(val label: String, val icon: ImageVector) {
-    NewSong("Nova cifra", AppIcons.NewSong),
     NewPlaylist("Novo setlist", AppIcons.NewPlaylist),
     Import("Importar backup", AppIcons.Import),
     Export("Exportar backup", AppIcons.Export),
@@ -102,7 +101,6 @@ fun AppDrawer(
                         DrawerRow("Sobre", AppIcons.Info) { onAction(DrawerAction.About) }
                     }
                     "add" -> {
-                        DrawerRow("Nova cifra", AppIcons.NewSong) { onAction(DrawerAction.NewSong) }
                         DrawerRow("Novo setlist", AppIcons.NewPlaylist) { onAction(DrawerAction.NewPlaylist) }
                         DrawerRow("Importar backup JSON", AppIcons.Import) { onAction(DrawerAction.Import) }
                     }

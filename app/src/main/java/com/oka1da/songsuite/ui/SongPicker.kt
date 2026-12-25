@@ -178,7 +178,7 @@ internal fun SongPicker(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if (viewing) {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize().fadingEdges()) {
                     items(library.playlists.filter { it.id in selectedPlaylists }) { playlist ->
                         RemovableRow(playlist.name, songCount(library.songsOf(playlist).size)) { onRemovePlaylist(playlist.id) }
                     }
@@ -212,14 +212,14 @@ internal fun SongPicker(
                 val source = SOURCES[page]
                 val listState = rememberLazyListState()
                 LaunchedEffect(listState, collapsePx) {
-                    snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > collapsePx }
+                    snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= collapsePx }
                         .collect { scrolled ->
                             if (collapsedPages[page] != scrolled) {
                                 collapsedPages = collapsedPages + (page to scrolled)
                             }
                         }
                 }
-                LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().fadingEdges(), state = listState) {
                     item(key = "search-bar") {
                         Row(
                             Modifier

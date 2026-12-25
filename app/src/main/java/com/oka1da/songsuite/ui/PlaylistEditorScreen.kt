@@ -105,7 +105,7 @@ fun PlaylistEditorScreen(
             fun move(from: Int, to: Int) {
                 ids = ids.toMutableList().apply { add(to, removeAt(from)) }
             }
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().fadingEdges()) {
                 itemsIndexed(ids) { index, id ->
                     val song = library.song(id) ?: return@itemsIndexed
                     ListItem(

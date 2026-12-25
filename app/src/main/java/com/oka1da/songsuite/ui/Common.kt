@@ -12,6 +12,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val TUNINGS = listOf(
@@ -49,3 +58,34 @@ internal fun SaveBar(saveLabel: String, enabled: Boolean, onCancel: () -> Unit, 
         Button(onClick = onSave, Modifier.weight(1f), enabled = enabled) { Text(saveLabel) }
     }
 }
+
+internal fun Modifier.fadingEdges(top: Dp = 18.dp, bottom: Dp = 24.dp): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val topPx = top.toPx()
+            if (topPx > 0f && size.height > topPx) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black),
+                        startY = 0f,
+                        endY = topPx,
+                    ),
+                    size = Size(size.width, topPx),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            val bottomPx = bottom.toPx()
+            if (bottomPx > 0f && size.height > bottomPx) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Black, Color.Transparent),
+                        startY = size.height - bottomPx,
+                        endY = size.height,
+                    ),
+                    topLeft = Offset(0f, size.height - bottomPx),
+                    size = Size(size.width, bottomPx),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
