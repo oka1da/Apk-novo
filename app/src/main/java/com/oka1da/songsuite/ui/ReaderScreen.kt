@@ -6,6 +6,9 @@ import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +61,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -138,13 +142,34 @@ private fun splitSections(content: String): List<SongSection> {
     return result
 }
 
+private val INLINE_BRACKET_TAG = Regex("""\[[^\]]+]""")
+
 private fun highlightChords(content: String, lyricColor: Color): AnnotatedString = buildAnnotatedString {
     content.split('\n').forEachIndexed { index, line ->
         if (index > 0) append('\n')
-        if (Chords.isChordLine(line)) {
-            withStyle(SpanStyle(color = HIGHLIGHT_ORANGE, fontWeight = FontWeight.Bold)) { append(line) }
+        val isChord = Chords.isChordLine(line)
+        val baseStyle = if (isChord) {
+            SpanStyle(color = HIGHLIGHT_ORANGE, fontWeight = FontWeight.Bold)
         } else {
-            withStyle(SpanStyle(color = lyricColor)) { append(line) }
+            SpanStyle(color = lyricColor)
+        }
+        val matches = INLINE_BRACKET_TAG.findAll(line).toList()
+        if (matches.isEmpty()) {
+            withStyle(baseStyle) { append(line) }
+        } else {
+            var cursor = 0
+            for (m in matches) {
+                if (m.range.first > cursor) {
+                    withStyle(baseStyle) { append(line.substring(cursor, m.range.first)) }
+                }
+                withStyle(SpanStyle(color = READER_KEY_BLUE, fontWeight = FontWeight.Bold)) {
+                    append(m.value)
+                }
+                cursor = m.range.last + 1
+            }
+            if (cursor < line.length) {
+                withStyle(baseStyle) { append(line.substring(cursor)) }
+            }
         }
     }
 }
@@ -824,16 +849,38 @@ fun ReaderScreen(
                     TextButton(onClick = { onTranspose((semitones + 1) % 12) }) { Text("Tom +") }
                     TextButton(onClick = { playing = !playing }) { Text(if (playing) "Pausar" else "Rolar") }
                     TextButton(onClick = { onSpeed(speed % 10 + 1) }) { Text("Vel. $speed") }
-                    TextButton(onClick = { onFontSize((fontSize - 1).coerceAtLeast(10)) }) { Text("A−") }
-                    TextButton(onClick = { onFontSize((fontSize + 1).coerceAtMost(30)) }) { Text("A+") }
+                    TextButton(onClick = { onFontSize((fontSize - 1).coerceAtLeast(12)) }) { Text("A−") }
+                    TextButton(onClick = { onFontSize((fontSize + 1).coerceAtMost(20)) }) { Text("A+") }
                 }
             }
         },
     ) { padding ->
+        var pinchFontFloat by remember(fontSize) { mutableStateOf(fontSize.coerceIn(12, 20).toFloat()) }
+        val effectiveFontSize = pinchFontFloat.toInt().coerceIn(12, 20)
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                val zoom = event.calculateZoom()
+                                if (zoom != 1f) {
+                                    val next = (pinchFontFloat * zoom).coerceIn(12f, 20f)
+                                    if (next != pinchFontFloat) {
+                                        pinchFontFloat = next
+                                        val nextInt = next.toInt().coerceIn(12, 20)
+                                        if (nextInt != fontSize) onFontSize(nextInt)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
                 .verticalScroll(scroll)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
@@ -1063,8 +1110,8 @@ fun ReaderScreen(
                                         .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 42.dp)
                                         .horizontalScroll(rememberScrollState()),
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = fontSize.sp,
-                                    lineHeight = (fontSize * 1.5f).sp,
+                                    fontSize = effectiveFontSize.sp,
+                                    lineHeight = (effectiveFontSize * 1.5f).sp,
                                     softWrap = false,
                                 )
                                 Box(
@@ -1101,8 +1148,8 @@ fun ReaderScreen(
                                 .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 4.dp),
                             fontFamily = FontFamily.Monospace,
-                            fontSize = fontSize.sp,
-                            lineHeight = (fontSize * 1.5f).sp,
+                            fontSize = effectiveFontSize.sp,
+                            lineHeight = (effectiveFontSize * 1.5f).sp,
                             softWrap = false,
                         )
                     }

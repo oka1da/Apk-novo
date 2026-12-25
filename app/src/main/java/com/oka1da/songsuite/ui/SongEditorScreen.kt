@@ -184,7 +184,7 @@ fun SongEditorScreen(
     }
 
     var editorFontSizeFloat by rememberSaveable { mutableFloatStateOf(16f) }
-    val editorFontSize = editorFontSizeFloat.toInt().coerceIn(11, 21)
+    val editorFontSize = editorFontSizeFloat.toInt().coerceIn(12, 20)
     var zoomBadgeTrigger by remember { mutableIntStateOf(0) }
     var showZoomBadge by remember { mutableStateOf(false) }
     var transposeOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -668,7 +668,7 @@ fun SongEditorScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .pinchZoom { zoom ->
-                        val next = (editorFontSizeFloat * zoom).coerceIn(11f, 21f)
+                        val next = (editorFontSizeFloat * zoom).coerceIn(12f, 20f)
                         if (next != editorFontSizeFloat) {
                             editorFontSizeFloat = next
                             zoomBadgeTrigger++
@@ -720,7 +720,7 @@ fun SongEditorScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .pinchZoom { zoom ->
-                        val next = (editorFontSizeFloat * zoom).coerceIn(11f, 21f)
+                        val next = (editorFontSizeFloat * zoom).coerceIn(12f, 20f)
                         if (next != editorFontSizeFloat) {
                             editorFontSizeFloat = next
                             zoomBadgeTrigger++

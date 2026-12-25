@@ -39,7 +39,7 @@ data class UserSettings(
                 List(a.length()) { a.optString(it) }
             }.orEmpty()
             return UserSettings(json.optString("theme", "dark"), strings("pillOrder"),
-                json.optInt("readerFontSize", 15), json.optInt("readerSpeed", 3), strings("recentSearches"),
+                json.optInt("readerFontSize", 16), json.optInt("readerSpeed", 3), strings("recentSearches"),
                 json.optBoolean("showRecent", true), json.optInt("recentDefaultCount", 4),
                 json.optJSONObject("pillSorts")?.let { sorts -> sorts.keys().asSequence().associateWith { sorts.optString(it) } }.orEmpty()).normalized()
         }
