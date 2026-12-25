@@ -170,7 +170,14 @@ fun HomeScreen(
     drawerOpen: Boolean = false,
 ) {
     val savedPills = library.settings.normalized().pillOrder
-    val pillNames = listOf("Todas", "Setlists") + savedPills.filter { it != "Todas" && it != "Setlists" }
+    val songsInSetlists = remember(library.playlists) { library.playlists.flatMap { it.songIds }.toSet() }
+    val looseSongs = remember(library.songs, songsInSetlists) { library.songs.filter { it.id !in songsInSetlists } }
+    val pillNames = buildList {
+        add("Todas")
+        add("Setlists")
+        if (looseSongs.isNotEmpty()) add("Sem setlist")
+        addAll(savedPills.filter { it != "Todas" && it != "Setlists" && it != "Sem setlist" })
+    }
     var lastHomeRequest by rememberSaveable { mutableStateOf(homeRequest) }
     // "" = criando uma pílula; um id = renomeando
     var naming by rememberSaveable { mutableStateOf<String?>(null) }
@@ -413,10 +420,11 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             itemsIndexed(pillNames + tabs.map { it.name }) { index, label ->
+                                val chipLabel = if (label == "Sem setlist") "Sem setlist (${looseSongs.size})" else label
                                 FilterChip(
                                     selected = pager.targetPage == index + 1,
                                     onClick = { scope.launch { pager.animateScrollToPage(index + 1) } },
-                                    label = { Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium) },
+                                    label = { Text(chipLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium) },
                                     shape = CircleShape,
                                     border = null,
                                     colors = pillColors,
@@ -503,6 +511,20 @@ fun HomeScreen(
                                                 onLongPress = { openPlaylistMenu(playlist) },
                                                 highlightQuery = rawPageQuery,
                                             )
+                                        }
+                                    }
+                                    "Sem setlist" -> {
+                                        val filteredLoose = sortedSongs(looseSongs.filter(::matches), pageSort, library.recents)
+                                        header("Sem setlist", filteredLoose.size, sort = sortAction, more = moreAction, fade = headerFade)
+                                        if (filteredLoose.isEmpty()) empty(if (term.isEmpty()) "Todas as músicas estão em setlists." else noMatch)
+                                        items(filteredLoose, key = { "loose:${it.id}" }) { song ->
+                                            SongRow(
+                                                song,
+                                                showArt = true,
+                                                onLongPress = { openSongMenu(song) },
+                                                keyColor = ALL_SONGS_KEY_COLOR,
+                                                highlightQuery = rawPageQuery,
+                                            ) { onOpenSong(song) }
                                         }
                                     }
                                     "Favoritas" -> {
@@ -988,7 +1010,7 @@ private fun LazyListScope.groups(
 }
 
 @Composable
-private fun RoundedArt(imageUrl: String) {
+private fun RoundedArt(imageUrl: String, fallbackInitial: String = "") {
     val shape = RoundedCornerShape(10.dp)
     Surface(
         shape = shape,
@@ -996,18 +1018,115 @@ private fun RoundedArt(imageUrl: String) {
         modifier = Modifier.size(44.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                AppIcons.Note,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
+            if (fallbackInitial.isNotBlank()) {
+                Text(
+                    fallbackInitial,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Icon(
+                    AppIcons.Note,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             if (imageUrl.isNotBlank()) {
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize().clip(shape),
                     contentScale = ContentScale.Crop,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecentCarouselCard(
+    song: Song,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val artUrl = song.coverUrl.ifBlank { song.artistImageUrl }
+    val initial = song.artist.trim().firstOrNull()?.uppercase().orEmpty()
+    val artShape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .width(120.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Surface(
+            shape = artShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.size(120.dp),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (initial.isNotBlank()) {
+                        Text(
+                            initial,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Icon(
+                            AppIcons.Note,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                }
+                if (artUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = artUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().clip(artShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                if (song.key.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.Black.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp),
+                    ) {
+                        Text(
+                            song.key,
+                            color = ALL_SONGS_KEY_COLOR,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                song.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (song.artist.isNotBlank()) {
+                Text(
+                    song.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -1169,7 +1288,12 @@ internal fun SongRow(
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongPress),
         highlightQuery = highlightQuery,
         leading = if (showArt) {
-            { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) }
+            {
+                RoundedArt(
+                    imageUrl = song.coverUrl.ifBlank { song.artistImageUrl },
+                    fallbackInitial = song.artist.trim().firstOrNull()?.uppercase().orEmpty(),
+                )
+            }
         } else null,
         trailing = if (song.key.isNotBlank()) {
             {
@@ -1521,17 +1645,34 @@ private fun StartOverview(
 
     var expandedPlaylists by rememberSaveable { mutableStateOf(false) }
     var gridPlaylists by rememberSaveable { mutableStateOf(false) }
-    var expandedLoose by rememberSaveable { mutableStateOf(false) }
-    var expandedRecent by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val songsInSetlists = library.playlists.flatMap { it.songIds }.toSet()
-    val looseSongs = library.songs.filter { it.id !in songsInSetlists }.sortedBy { searchable(it.title) }
-    val recentLimit = library.settings.normalized().recentDefaultCount
-    val allRecentSongs = library.songsByIds(library.recents)
+    val recentSongs = remember(library.songs, library.recents) {
+        library.songsByIds(library.recents).distinctBy { it.id }.take(10)
+    }
 
     Page { listState ->
         var nextIndex = 0
+        if (library.settings.showRecent && recentSongs.isNotEmpty()) {
+            header("Últimas tocadas", recentSongs.size)
+            nextIndex += 1
+            item(key = "overview-recent-carousel") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    items(recentSongs, key = { "recent:${it.id}" }) { song ->
+                        RecentCarouselCard(
+                            song = song,
+                            onClick = { onSong(song) },
+                            onLongPress = { onLongPressSong(song) },
+                        )
+                    }
+                }
+            }
+            nextIndex += 1
+        }
         if (library.playlists.isNotEmpty()) {
             val headerIndex = nextIndex
             val visiblePlaylists = if (expandedPlaylists) library.playlists else library.playlists.take(4)
@@ -1585,38 +1726,6 @@ private fun StartOverview(
             if (library.playlists.size > 4 || expandedPlaylists) nextIndex += 1
             expandToggle((library.playlists.size - 4).coerceAtLeast(0), expandedPlaylists) {
                 expandedPlaylists = !expandedPlaylists
-                scope.launch { listState.smoothScrollToSection(headerIndex) }
-            }
-        }
-        if (looseSongs.isNotEmpty()) {
-            val headerIndex = nextIndex
-            val visibleLoose = if (expandedLoose) looseSongs else looseSongs.take(3)
-            header("Sem setlist", looseSongs.size)
-            nextIndex += 1
-            songRows(visibleLoose, "", onSong, onLongPressSong, keyColor = ALL_SONGS_KEY_COLOR)
-            nextIndex += visibleLoose.size
-            if (looseSongs.size > 3 || expandedLoose) nextIndex += 1
-            expandToggle((looseSongs.size - 3).coerceAtLeast(0), expandedLoose) {
-                expandedLoose = !expandedLoose
-                scope.launch { listState.smoothScrollToSection(headerIndex) }
-            }
-        }
-        if (library.settings.showRecent && allRecentSongs.isNotEmpty()) {
-            val headerIndex = nextIndex
-            val visibleRecent = if (expandedRecent) allRecentSongs else allRecentSongs.take(recentLimit)
-            header("Últimas tocadas", allRecentSongs.size)
-            nextIndex += 1
-            items(visibleRecent) { song ->
-                SongRow(
-                    song,
-                    showArt = true,
-                    onLongPress = { onLongPressSong(song) },
-                    keyColor = ALL_SONGS_KEY_COLOR,
-                ) { onSong(song) }
-            }
-            nextIndex += visibleRecent.size
-            expandToggle((allRecentSongs.size - recentLimit).coerceAtLeast(0), expandedRecent) {
-                expandedRecent = !expandedRecent
                 scope.launch { listState.smoothScrollToSection(headerIndex) }
             }
         }
