@@ -625,15 +625,17 @@ private fun Page(
     key(contentKey) {
         val state = rememberLazyListState()
         val currentOnScrollChanged by rememberUpdatedState(onScrollChanged)
-        var savedScroll by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        val currentQuery by rememberUpdatedState(searchQuery)
+        var lastUnfilteredScroll by remember { mutableStateOf(0 to 0) }
         var wasSearching by remember { mutableStateOf(false) }
+        LaunchedEffect(state) {
+            snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+                .collect { pos -> if (currentQuery.isEmpty()) lastUnfilteredScroll = pos }
+        }
         LaunchedEffect(searchQuery) {
             val isSearching = searchQuery.isNotEmpty()
-            if (isSearching && !wasSearching) {
-                savedScroll = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
-            } else if (!isSearching && wasSearching) {
-                savedScroll?.let { (index, offset) -> state.scrollToItem(index, offset) }
-                savedScroll = null
+            if (!isSearching && wasSearching) {
+                state.scrollToItem(lastUnfilteredScroll.first, lastUnfilteredScroll.second)
             }
             wasSearching = isSearching
         }

@@ -45,6 +45,7 @@ private val DOCK_HEIGHT = 86.dp
 fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmail: String, accountPhoto: String?, guest: Boolean = false, onSignOut: () -> Unit) {
     var accountOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var reopenDrawerOnSettingsBack by rememberSaveable { mutableStateOf(false) }
     var homeRequest by rememberSaveable { mutableIntStateOf(0) }
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
     // Setlist de onde a música foi aberta, para oferecer a próxima
@@ -97,7 +98,13 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
     val library = viewModel.library
     fun goBack() {
         when {
-            settingsOpen -> settingsOpen = false
+            settingsOpen -> {
+                settingsOpen = false
+                if (reopenDrawerOnSettingsBack) {
+                    reopenDrawerOnSettingsBack = false
+                    scope.launch { drawer.open() }
+                }
+            }
             accountOpen -> accountOpen = false
             editSongId != null -> editSongId = null
             editPlaylistId != null -> editPlaylistId = null
@@ -148,7 +155,10 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
             DrawerAction.Export -> if (!viewModel.loading) exporter.launch("ciframaster-backup.json")
             DrawerAction.Share -> shareApp(context)
             DrawerAction.Rate -> rateApp(context)
-            DrawerAction.Settings -> settingsOpen = true
+            DrawerAction.Settings -> {
+                reopenDrawerOnSettingsBack = true
+                settingsOpen = true
+            }
             DrawerAction.Help, DrawerAction.Privacy, DrawerAction.About -> dialog = action
         }
     }
