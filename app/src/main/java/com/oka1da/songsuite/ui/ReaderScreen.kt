@@ -1680,6 +1680,12 @@ fun ReaderScreen(
                             },
                         )
                         DockItem(
+                            label = if (playing) "Pausar" else "Rolagem",
+                            icon = if (playing) AppIcons.Pause else AppIcons.Play,
+                            active = playing,
+                            onClick = { playing = !playing },
+                        )
+                        DockItem(
                             label = "Capo",
                             icon = AppIcons.Capo,
                             active = activeDockPopup == ReaderDockPopup.Capo,
@@ -1695,7 +1701,7 @@ fun ReaderScreen(
                         DockItem(
                             label = "Ajustes",
                             icon = AppIcons.Settings,
-                            active = activeDockPopup == ReaderDockPopup.Settings || playing,
+                            active = activeDockPopup == ReaderDockPopup.Settings,
                             onClick = {
                                 if (activeDockPopup == ReaderDockPopup.Settings) {
                                     activeDockPopup = null
