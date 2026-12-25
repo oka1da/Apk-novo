@@ -1,5 +1,6 @@
 package com.oka1da.songsuite.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -9,7 +10,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,13 +38,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -64,9 +70,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,14 +125,24 @@ internal fun groupLabel(pill: String, song: Song) = when (pill) {
     else -> song.artist.ifBlank { "Sem artista" }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     library: Library,
     loading: Boolean,
     onOpenSong: (Song) -> Unit,
+    onEditSong: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
+    onToggleFavorite: (Song) -> Unit = {},
+    onToggleQueueSong: (Song) -> Unit = {},
+    onAddSongToPlaylist: (Song, Playlist) -> Unit = { _, _ -> },
+    onCreatePlaylistWithSong: (Song) -> Unit = {},
     onOpenPlaylist: (Playlist) -> Unit,
     onPlayPlaylist: (Playlist) -> Unit,
+    onEditPlaylist: (Playlist) -> Unit = {},
+    onDeletePlaylist: (Playlist) -> Unit = {},
+    onEnqueuePlaylist: (Playlist) -> Unit = {},
+    onDuplicatePlaylist: (Playlist) -> Unit = {},
     onNewPlaylist: () -> Unit,
     onExport: () -> Unit = {},
     searching: Boolean,
@@ -146,6 +165,21 @@ fun HomeScreen(
     // "" = criando uma pílula; um id = renomeando
     var naming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var contextSongId by remember { mutableStateOf<String?>(null) }
+    var contextPlaylistId by remember { mutableStateOf<String?>(null) }
+    var pickingPlaylistSongId by remember { mutableStateOf<String?>(null) }
+    var deletingSong by remember { mutableStateOf<Song?>(null) }
+    var deletingPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val openSongMenu: (Song) -> Unit = { song ->
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        contextSongId = song.id
+    }
+    val openPlaylistMenu: (Playlist) -> Unit = { playlist ->
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        contextPlaylistId = playlist.id
+    }
     val tabs = library.customTabs
     var query by rememberSaveable { mutableStateOf("") }
     // Cada aba guarda a própria pesquisa
@@ -393,7 +427,15 @@ fun HomeScreen(
                         }
                         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { outerPage ->
                             if (outerPage == 0) {
-                                StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewPlaylist)
+                                StartOverview(
+                                    library,
+                                    onOpenSong,
+                                    onOpenPlaylist,
+                                    onPlayPlaylist,
+                                    onNewPlaylist,
+                                    onLongPressSong = openSongMenu,
+                                    onLongPressPlaylist = openPlaylistMenu,
+                                )
                             } else {
                             val page = outerPage - 1
                             val pageKey = pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"
@@ -425,7 +467,7 @@ fun HomeScreen(
                                     "Todas" -> {
                                         val songs = sortedSongs(library.songs.filter(::matches), pageSort, library.recents)
                                         header("Todas as músicas", songs.size, sort = sortAction, more = moreAction, fade = headerFade)
-                                        songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong)
+                                        songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong, openSongMenu)
                                     }
                                     "Setlists" -> {
                                         val orderedPlaylists = sortedPlaylists(playlists, pageSort)
@@ -437,6 +479,7 @@ fun HomeScreen(
                                                 library.songsOf(playlist),
                                                 onOpen = { onOpenPlaylist(playlist) },
                                                 onPlay = { onPlayPlaylist(playlist) },
+                                                onLongPress = { openPlaylistMenu(playlist) },
                                             )
                                         }
                                     }
@@ -447,6 +490,7 @@ fun HomeScreen(
                                             favorites,
                                             if (term.isEmpty()) "Toque em ☆ numa cifra para favoritar." else noMatch,
                                             onOpenSong,
+                                            openSongMenu,
                                         )
                                     }
                                     "Estilo", "Afinação", "Tom", "Artista" -> groups(
@@ -459,6 +503,7 @@ fun HomeScreen(
                                         onSelect = { name -> selectedGroupPill = pillNames[page]; selectedGroupName = name },
                                         onBack = { selectedGroupPill = null; selectedGroupName = null },
                                         onOpen = onOpenSong,
+                                        onLongPress = openSongMenu,
                                     )
                                     else -> {
                                         val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
@@ -476,10 +521,11 @@ fun HomeScreen(
                                                 library.songsOf(playlist),
                                                 onOpen = { onOpenPlaylist(playlist) },
                                                 onPlay = { onPlayPlaylist(playlist) },
+                                                onLongPress = { openPlaylistMenu(playlist) },
                                             )
                                         }
                                         items(foundSongs, key = { "song:${it.id}" }) { song ->
-                                            SongCard(song) { onOpenSong(song) }
+                                            SongCard(song, onClick = { onOpenSong(song) }, onLongPress = { openSongMenu(song) })
                                         }
                                     }
                                 }
@@ -509,10 +555,10 @@ fun HomeScreen(
                                     if (songs.isEmpty() && playlists.isEmpty()) empty("Nenhuma música encontrada no repertório.")
                                     if (songs.isNotEmpty()) {
                                         header("Músicas", songs.size)
-                                        songRows(songs, "") {
+                                        songRows(songs, "", {
                                             recentSearches.add(query)
                                             onOpenSong(it)
-                                        }
+                                        }, openSongMenu)
                                     }
                                     if (playlists.isNotEmpty()) {
                                         header("Setlists", playlists.size)
@@ -525,6 +571,7 @@ fun HomeScreen(
                                                     onOpenPlaylist(playlist)
                                                 },
                                                 onPlay = { onPlayPlaylist(playlist) },
+                                                onLongPress = { openPlaylistMenu(playlist) },
                                             )
                                         }
                                     }
@@ -565,6 +612,187 @@ fun HomeScreen(
             onDismiss = { deleting = null },
         )
     }
+
+    library.song(contextSongId)?.let { song ->
+        val isFav = song.id in library.favorites
+        val inQueue = song.id in library.quickQueue
+        ModalBottomSheet(onDismissRequest = { contextSongId = null }) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                ListItem(
+                    leadingContent = { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) },
+                    headlineContent = { Text(song.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = {
+                        Text(
+                            listOf(song.artist, song.duration, song.key).filter { it.isNotBlank() }.joinToString(" · "),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                SheetActionRow(AppIcons.Note, "Abrir cifra") {
+                    contextSongId = null
+                    onOpenSong(song)
+                }
+                SheetActionRow(AppIcons.Plus, if (inQueue) "Remover da fila rápida" else "Adicionar à fila rápida") {
+                    contextSongId = null
+                    onToggleQueueSong(song)
+                }
+                SheetActionRow(AppIcons.Star, if (isFav) "Remover dos favoritos" else "Favoritar") {
+                    contextSongId = null
+                    onToggleFavorite(song)
+                }
+                SheetActionRow(
+                    AppIcons.NewPlaylist,
+                    if (library.playlists.isNotEmpty()) "Adicionar a um setlist" else "Criar setlist com esta música",
+                ) {
+                    contextSongId = null
+                    if (library.playlists.isNotEmpty()) pickingPlaylistSongId = song.id else onCreatePlaylistWithSong(song)
+                }
+                SheetActionRow(AppIcons.NewSong, "Editar cifra") {
+                    contextSongId = null
+                    onEditSong(song)
+                }
+                SheetActionRow(AppIcons.Share, "Compartilhar cifra") {
+                    contextSongId = null
+                    val body = listOfNotNull(
+                        listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" - "),
+                        song.key.takeIf { it.isNotBlank() }?.let { "Tom: $it" },
+                        "",
+                        song.content,
+                    ).joinToString("\n")
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body),
+                            "Compartilhar cifra",
+                        ),
+                    )
+                }
+                SheetActionRow(AppIcons.Close, "Excluir música", destructive = true) {
+                    contextSongId = null
+                    deletingSong = song
+                }
+            }
+        }
+    }
+
+    library.playlists.firstOrNull { it.id == contextPlaylistId }?.let { playlist ->
+        val songs = library.songsOf(playlist)
+        ModalBottomSheet(onDismissRequest = { contextPlaylistId = null }) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                ListItem(
+                    leadingContent = {
+                        RotatingRoundedArt(songs.mapNotNull { it.coverUrl.ifBlank { it.artistImageUrl }.ifBlank { null } }.distinct())
+                    },
+                    headlineContent = { Text(playlist.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(songCount(songs.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                )
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                if (songs.isNotEmpty()) {
+                    SheetActionRow(AppIcons.Note, "Tocar setlist") {
+                        contextPlaylistId = null
+                        onPlayPlaylist(playlist)
+                    }
+                }
+                SheetActionRow(AppIcons.NewSong, "Editar setlist") {
+                    contextPlaylistId = null
+                    onEditPlaylist(playlist)
+                }
+                if (songs.isNotEmpty()) {
+                    SheetActionRow(AppIcons.Plus, "Adicionar músicas à fila rápida") {
+                        contextPlaylistId = null
+                        onEnqueuePlaylist(playlist)
+                    }
+                }
+                SheetActionRow(AppIcons.NewPlaylist, "Duplicar setlist") {
+                    contextPlaylistId = null
+                    onDuplicatePlaylist(playlist)
+                }
+                if (songs.isNotEmpty()) {
+                    SheetActionRow(AppIcons.Share, "Compartilhar setlist") {
+                        contextPlaylistId = null
+                        val lines = songs.mapIndexed { i, s ->
+                            val meta = listOf(s.artist, s.key).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (meta.isNotBlank()) "${i + 1}. ${s.title} ($meta)" else "${i + 1}. ${s.title}"
+                        }
+                        val text = "${playlist.name}\n\n${lines.joinToString("\n")}"
+                        context.startActivity(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
+                                "Compartilhar setlist",
+                            ),
+                        )
+                    }
+                }
+                SheetActionRow(AppIcons.Close, "Excluir setlist", destructive = true) {
+                    contextPlaylistId = null
+                    deletingPlaylist = playlist
+                }
+            }
+        }
+    }
+
+    library.song(pickingPlaylistSongId)?.let { song ->
+        ModalBottomSheet(onDismissRequest = { pickingPlaylistSongId = null }) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Text(
+                    "Adicionar \"${song.title}\" ao setlist",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+                HorizontalDivider()
+                library.playlists.forEach { playlist ->
+                    val plSongs = library.songsOf(playlist)
+                    ListItem(
+                        leadingContent = {
+                            RotatingRoundedArt(plSongs.mapNotNull { it.coverUrl.ifBlank { it.artistImageUrl }.ifBlank { null } }.distinct())
+                        },
+                        headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(songCount(plSongs.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        modifier = Modifier.clickable {
+                            pickingPlaylistSongId = null
+                            onAddSongToPlaylist(song, playlist)
+                        },
+                    )
+                }
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                SheetActionRow(AppIcons.NewPlaylist, "Criar novo setlist com esta música") {
+                    pickingPlaylistSongId = null
+                    onCreatePlaylistWithSong(song)
+                }
+            }
+        }
+    }
+
+    deletingSong?.let { song ->
+        ConfirmDialog(
+            "Excluir música",
+            "Excluir \"${song.title}\" da biblioteca e dos setlists?",
+            "Excluir",
+            onConfirm = {
+                deletingSong = null
+                onDeleteSong(song)
+            },
+            onDismiss = { deletingSong = null },
+        )
+    }
+
+    deletingPlaylist?.let { playlist ->
+        ConfirmDialog(
+            "Excluir setlist",
+            "Excluir \"${playlist.name}\"? As músicas continuam na biblioteca.",
+            "Excluir",
+            onConfirm = {
+                deletingPlaylist = null
+                onDeletePlaylist(playlist)
+            },
+            onDismiss = { deletingPlaylist = null },
+        )
+    }
 }
 
 @Composable
@@ -601,6 +829,7 @@ private fun LazyListScope.groups(
     onSelect: (String) -> Unit,
     onBack: () -> Unit,
     onOpen: (Song) -> Unit,
+    onLongPress: (Song) -> Unit = {},
 ) {
     val groups = songs
         .filter { term in searchable("${it.title} ${it.artist} ${groupLabel(pill, it)}") }
@@ -609,7 +838,7 @@ private fun LazyListScope.groups(
     if (selectedGroup != null) {
         val members = sortedSongs(groups[selectedGroup].orEmpty(), if (sortMode == "za") "za" else "az")
         header(selectedGroup, members.size, sort = sortAction, more = groupMoreAction, fade = fade, onBack = onBack)
-        songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen)
+        songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen, onLongPress)
         return
     }
     header(pill, groups.size, sort = sortAction, more = moreAction, fade = fade)
@@ -671,8 +900,23 @@ private fun songSubtitle(song: Song): String =
     listOf(song.artist, song.duration).filter { it.isNotBlank() }.joinToString(" · ")
 
 @Composable
-private fun SongCard(song: Song, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = CARD_MODIFIER) {
+private fun SheetActionRow(icon: ImageVector, label: String, destructive: Boolean = false, onClick: () -> Unit) {
+    val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    ListItem(
+        leadingContent = { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) },
+        headlineContent = { Text(label, color = tint, fontWeight = FontWeight.Medium) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SongCard(song: Song, onClick: () -> Unit, onLongPress: () -> Unit = {}) {
+    Card(
+        modifier = CARD_MODIFIER
+            .clip(CardDefaults.shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
+    ) {
         ListItem(
             headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = {
@@ -774,13 +1018,19 @@ private fun LazyListScope.empty(text: String) {
     }
 }
 
-private fun LazyListScope.songRows(songs: List<Song>, emptyText: String, onOpen: (Song) -> Unit) {
+private fun LazyListScope.songRows(
+    songs: List<Song>,
+    emptyText: String,
+    onOpen: (Song) -> Unit,
+    onLongPress: (Song) -> Unit = {},
+) {
     if (songs.isEmpty()) empty(emptyText)
-    items(songs) { song -> SongRow(song) { onOpen(song) } }
+    items(songs) { song -> SongRow(song, onLongPress = { onLongPress(song) }) { onOpen(song) } }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SongRow(song: Song, showArt: Boolean = false, onClick: () -> Unit) {
+internal fun SongRow(song: Song, showArt: Boolean = false, onLongPress: () -> Unit = {}, onClick: () -> Unit) {
     ListItem(
         leadingContent = if (showArt) {
             { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) }
@@ -792,7 +1042,7 @@ internal fun SongRow(song: Song, showArt: Boolean = false, onClick: () -> Unit) 
         trailingContent = {
             Text(song.key, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongPress),
     )
 }
 
@@ -859,14 +1109,37 @@ private fun PlaylistListItem(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlaylistRow(playlist: Playlist, songs: List<Song>, onOpen: () -> Unit, onPlay: () -> Unit) {
-    PlaylistListItem(playlist, songs, onPlay, modifier = Modifier.clickable(onClick = onOpen))
+private fun PlaylistRow(
+    playlist: Playlist,
+    songs: List<Song>,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+    onLongPress: () -> Unit = {},
+) {
+    PlaylistListItem(
+        playlist,
+        songs,
+        onPlay,
+        modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+    )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlaylistCard(playlist: Playlist, songs: List<Song>, onOpen: () -> Unit, onPlay: () -> Unit) {
-    Card(onClick = onOpen, modifier = CARD_MODIFIER) {
+private fun PlaylistCard(
+    playlist: Playlist,
+    songs: List<Song>,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+    onLongPress: () -> Unit = {},
+) {
+    Card(
+        modifier = CARD_MODIFIER
+            .clip(CardDefaults.shape)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+    ) {
         PlaylistListItem(playlist, songs, onPlay, transparent = true)
     }
 }
@@ -911,6 +1184,8 @@ private fun LazyListScope.expandToggle(
 private fun StartOverview(
     library: Library, onSong: (Song) -> Unit, onPlaylist: (Playlist) -> Unit, onPlayPlaylist: (Playlist) -> Unit,
     onNewPlaylist: () -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
+    onLongPressPlaylist: (Playlist) -> Unit = {},
 ) {
     if (library.songs.isEmpty() && library.playlists.isEmpty()) {
         Box(
@@ -978,7 +1253,13 @@ private fun StartOverview(
             header("Meus setlists", library.playlists.size)
             nextIndex += 1
             items(visiblePlaylists, key = { "overview:${it.id}" }) { playlist ->
-                PlaylistCard(playlist, library.songsOf(playlist), { onPlaylist(playlist) }, { onPlayPlaylist(playlist) })
+                PlaylistCard(
+                    playlist,
+                    library.songsOf(playlist),
+                    { onPlaylist(playlist) },
+                    { onPlayPlaylist(playlist) },
+                    onLongPress = { onLongPressPlaylist(playlist) },
+                )
             }
             nextIndex += visiblePlaylists.size
             if (library.playlists.size > 4 || expandedPlaylists) nextIndex += 1
@@ -992,7 +1273,7 @@ private fun StartOverview(
             val visibleLoose = if (expandedLoose) looseSongs else looseSongs.take(3)
             header("Sem setlist", looseSongs.size)
             nextIndex += 1
-            songRows(visibleLoose, "", onSong)
+            songRows(visibleLoose, "", onSong, onLongPressSong)
             nextIndex += visibleLoose.size
             if (looseSongs.size > 3 || expandedLoose) nextIndex += 1
             expandToggle((looseSongs.size - 3).coerceAtLeast(0), expandedLoose) {
@@ -1005,7 +1286,9 @@ private fun StartOverview(
             val visibleRecent = if (expandedRecent) allRecentSongs else allRecentSongs.take(recentLimit)
             header("Últimas tocadas", allRecentSongs.size)
             nextIndex += 1
-            items(visibleRecent) { song -> SongRow(song, showArt = true) { onSong(song) } }
+            items(visibleRecent) { song ->
+                SongRow(song, showArt = true, onLongPress = { onLongPressSong(song) }) { onSong(song) }
+            }
             nextIndex += visibleRecent.size
             expandToggle((allRecentSongs.size - recentLimit).coerceAtLeast(0), expandedRecent) {
                 expandedRecent = !expandedRecent

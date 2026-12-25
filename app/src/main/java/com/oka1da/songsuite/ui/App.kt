@@ -321,9 +321,55 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 library = library,
                                 loading = viewModel.loading,
                                 onOpenSong = { open(it) },
+                                onEditSong = { editSongId = it.id },
+                                onDeleteSong = { song ->
+                                    viewModel.update("Cifra excluída.") { it.deleteSong(song.id, System.currentTimeMillis()) }
+                                },
+                                onToggleFavorite = { song ->
+                                    val fav = song.id in library.favorites
+                                    viewModel.update(if (fav) "Removida dos favoritos." else "Adicionada aos favoritos.") {
+                                        it.toggleFavorite(song.id)
+                                    }
+                                },
+                                onToggleQueueSong = { song ->
+                                    val queued = song.id in library.quickQueue
+                                    viewModel.update(if (queued) "Removida da fila rápida." else "Adicionada à fila rápida.") {
+                                        if (queued) it.dequeue(song.id) else it.enqueue(listOf(song.id))
+                                    }
+                                },
+                                onAddSongToPlaylist = { song, playlist ->
+                                    if (song.id in playlist.songIds) {
+                                        viewModel.message = "Essa música já está em ${playlist.name}."
+                                    } else {
+                                        viewModel.update("Adicionada a ${playlist.name}.") {
+                                            it.savePlaylist(playlist.id, playlist.name, playlist.songIds + song.id, System.currentTimeMillis())
+                                        }
+                                    }
+                                },
+                                onCreatePlaylistWithSong = { song ->
+                                    val id = newId("pl")
+                                    viewModel.update(onSaved = { editPlaylistId = id }) {
+                                        it.savePlaylist(id, "Novo setlist", listOf(song.id), System.currentTimeMillis())
+                                    }
+                                },
                                 onOpenPlaylist = { playlistId = it.id },
                                 onPlayPlaylist = { playlist ->
                                     library.songsOf(playlist).firstOrNull()?.let { open(it, playlist.id) }
+                                },
+                                onEditPlaylist = { editPlaylistId = it.id },
+                                onDeletePlaylist = { playlist ->
+                                    viewModel.update("Setlist excluído.") { it.deletePlaylist(playlist.id, System.currentTimeMillis()) }
+                                },
+                                onEnqueuePlaylist = { playlist ->
+                                    if (playlist.songIds.isNotEmpty()) {
+                                        viewModel.update("Músicas adicionadas à fila rápida.") { it.enqueue(playlist.songIds) }
+                                    }
+                                },
+                                onDuplicatePlaylist = { playlist ->
+                                    val id = newId("pl")
+                                    viewModel.update("Setlist duplicado.") {
+                                        it.savePlaylist(id, "${playlist.name} (cópia)", playlist.songIds, System.currentTimeMillis())
+                                    }
                                 },
                                 onNewPlaylist = { newPlaylist() },
                                 onExport = { if (!viewModel.loading) exporter.launch("ciframaster-backup.json") },
