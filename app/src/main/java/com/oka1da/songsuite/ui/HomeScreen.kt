@@ -104,6 +104,7 @@ fun HomeScreen(
     onPlayPlaylist: (Playlist) -> Unit,
     onNewSong: () -> Unit,
     onNewPlaylist: () -> Unit,
+    onExport: () -> Unit = {},
     searching: Boolean,
     onSearchingChange: (Boolean) -> Unit,
     onOpenMenu: () -> Unit,
@@ -147,6 +148,37 @@ fun HomeScreen(
     val activePill = pillNames.getOrNull(tab) ?: tabs.getOrNull(tab - pillNames.size)?.name.orEmpty()
     val sortMode = library.settings.pillSorts[tabKey] ?: "az"
     val sortAtTop = !overview && collapsedTabs[tabKey] == true
+
+    fun pillOverflowOptions(pill: String, customTabId: String? = null, inGroup: Boolean = false): List<Pair<String, () -> Unit>> =
+        buildList {
+            if (tabQueries[tabKey]?.isNotEmpty() == true) {
+                add("Limpar pesquisa" to { tabQueries = tabQueries - tabKey; focus.clearFocus() })
+            }
+            when {
+                customTabId != null -> {
+                    add("Editar conteúdo" to { onAddToTab(customTabId) })
+                    add("Renomear pílula" to { naming = customTabId })
+                    add("Excluir pílula" to { deleting = customTabId })
+                }
+                pill == "Todas" -> {
+                    add("Exportar backup" to onExport)
+                    add("Backup na nuvem" to onOpenAccount)
+                    add("Ir para Início" to { scope.launch { pager.animateScrollToPage(0) } })
+                }
+                pill == "Setlists" || pill == "Favoritas" -> {
+                    add("Exportar backup" to onExport)
+                    add("Ir para Início" to { scope.launch { pager.animateScrollToPage(0) } })
+                }
+                inGroup -> {
+                    add("Voltar aos grupos" to { selectedGroupPill = null; selectedGroupName = null })
+                    add("Ir para Início" to { scope.launch { pager.animateScrollToPage(0) } })
+                }
+                else -> {
+                    add("Exportar backup" to onExport)
+                    add("Ir para Início" to { scope.launch { pager.animateScrollToPage(0) } })
+                }
+            }
+        }
 
     fun closeSearch() {
         recentSearches.add(query)
@@ -234,7 +266,12 @@ fun HomeScreen(
                         AnimatedVisibility(visible = sortAtTop,
                             enter = expandHorizontally(tween(240)) + fadeIn(tween(220)),
                             exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160))) {
-                            PillSortMenu(activePill, sortMode) { onSortChange(tabKey, it) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PillSortMenu(activePill, sortMode) { onSortChange(tabKey, it) }
+                                val activeCustomId = tabs.getOrNull(tab - pillNames.size)?.id
+                                val inGroup = selectedGroupPill == activePill && selectedGroupName != null
+                                PillOverflowMenu(activePill, pillOverflowOptions(activePill, activeCustomId, inGroup))
+                            }
                         }
                     },
                 )
@@ -330,6 +367,10 @@ fun HomeScreen(
                         val sortAction: @Composable () -> Unit = {
                             PillSortMenu(pagePill, pageSort) { onSortChange(pageKey, it) }
                         }
+                        val pageCustomId = tabs.getOrNull(page - pillNames.size)?.id
+                        val moreAction: @Composable () -> Unit = {
+                            PillOverflowMenu(pagePill, pillOverflowOptions(pagePill, pageCustomId))
+                        }
                         val contentKey = "$pageReset:$pageKey:${selectedGroupName.takeIf { selectedGroupPill == pagePill }}"
                         Page(contentKey = contentKey, onScrollChanged = { scrolled ->
                             if (collapsedTabs[pageKey] != scrolled) collapsedTabs = collapsedTabs + (pageKey to scrolled)
@@ -340,12 +381,12 @@ fun HomeScreen(
                             when (pillNames.getOrNull(page)) {
                                 "Todas" -> {
                                     val songs = sortedSongs(library.songs.filter(::matches), pageSort, library.recents)
-                                    header("Todas as músicas", songs.size, "+ Nova", onNewSong, sortAction)
+                                    header("Todas as músicas", songs.size, sort = sortAction, more = moreAction)
                                     songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong)
                                 }
                                 "Setlists" -> {
                                     val orderedPlaylists = sortedPlaylists(playlists, pageSort)
-                                    header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist, sortAction)
+                                    header("Meus setlists", playlists.size, sort = sortAction, more = moreAction)
                                     if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
                                     items(orderedPlaylists, key = { "pl:${it.id}" }) { playlist ->
                                         PlaylistCard(
@@ -358,7 +399,7 @@ fun HomeScreen(
                                 }
                                 "Favoritas" -> {
                                     val favorites = sortedSongs(library.songsByIds(library.favorites).filter(::matches), pageSort, library.recents)
-                                    header("Favoritas", favorites.size, sort = sortAction)
+                                    header("Favoritas", favorites.size, sort = sortAction, more = moreAction)
                                     songRows(
                                         favorites,
                                         if (term.isEmpty()) "Toque em ☆ numa cifra para favoritar." else noMatch,
@@ -366,7 +407,10 @@ fun HomeScreen(
                                     )
                                 }
                                 "Estilo", "Afinação", "Tom", "Artista" -> groups(
-                                    pillNames[page], sorted, term, pageSort, sortAction,
+                                    pillNames[page], sorted, term, pageSort, sortAction, moreAction,
+                                    groupMoreAction = {
+                                        PillOverflowMenu(pillNames[page], pillOverflowOptions(pillNames[page], inGroup = true))
+                                    },
                                     selectedGroupName.takeIf { selectedGroupPill == pillNames[page] },
                                     onSelect = { name -> selectedGroupPill = pillNames[page]; selectedGroupName = name },
                                     onBack = { selectedGroupPill = null; selectedGroupName = null },
@@ -376,17 +420,11 @@ fun HomeScreen(
                                     val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
                                     val songs = sortedSongs(library.songsByIds(pill.songIds), pageSort, library.recents)
                                     val lists = sortedPlaylists(library.playlists.filter { it.id in pill.playlistIds }, pageSort)
-                                    header(pill.name, songs.size + lists.size, "+ Adicionar", { onAddToTab(pill.id) }, sortAction)
-                                    item(key = "actions:${pill.id}") {
-                                        Row(Modifier.padding(horizontal = 4.dp)) {
-                                            TextButton(onClick = { naming = pill.id }) { Text("Renomear") }
-                                            TextButton(onClick = { deleting = pill.id }) { Text("Excluir pílula") }
-                                        }
-                                    }
+                                    header(pill.name, songs.size + lists.size, sort = sortAction, more = moreAction)
                                     val foundLists = lists.filter { term in searchable(it.name) }
                                     val foundSongs = songs.filter(::matches)
                                     if (foundLists.isEmpty() && foundSongs.isEmpty()) {
-                                        empty(if (term.isEmpty()) "Pílula vazia. Toque em + Adicionar." else noMatch)
+                                        empty(if (term.isEmpty()) "Pílula vazia. Use o menu (⋮) para adicionar." else noMatch)
                                     }
                                     items(foundLists, key = { "pl:${it.id}" }) { playlist ->
                                         PlaylistCard(
@@ -466,6 +504,8 @@ private fun LazyListScope.groups(
     term: String,
     sortMode: String,
     sortAction: @Composable () -> Unit,
+    moreAction: @Composable () -> Unit,
+    groupMoreAction: @Composable () -> Unit,
     selectedGroup: String?,
     onSelect: (String) -> Unit,
     onBack: () -> Unit,
@@ -489,13 +529,14 @@ private fun LazyListScope.groups(
                     Text(songCount(members.size), modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     sortAction()
+                    groupMoreAction()
                 }
             }
         }
         songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen)
         return
     }
-    header(pill, groups.size, sort = sortAction)
+    header(pill, groups.size, sort = sortAction, more = moreAction)
     if (groups.isEmpty()) empty(if (term.isEmpty()) "Nenhuma música ainda." else "Nada encontrado.")
     sortedGroups(groups, sortMode).forEach { (name, members) ->
         val id = "$pill:$name"
@@ -542,7 +583,7 @@ private fun Page(contentKey: Any = Unit, onScrollChanged: (Boolean) -> Unit = {}
 }
 
 private fun LazyListScope.header(title: String, count: Int, action: String? = null,
-    onAction: () -> Unit = {}, sort: (@Composable () -> Unit)? = null) {
+    onAction: () -> Unit = {}, sort: (@Composable () -> Unit)? = null, more: (@Composable () -> Unit)? = null) {
     item(key = "header:$title") {
         Row(
             // Altura mínima igual com ou sem botão, para as margens das seções ficarem iguais
@@ -552,6 +593,7 @@ private fun LazyListScope.header(title: String, count: Int, action: String? = nu
             Text("$title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (action != null) TextButton(onClick = onAction) { Text(action) }
             sort?.invoke()
+            more?.invoke()
         }
     }
 }

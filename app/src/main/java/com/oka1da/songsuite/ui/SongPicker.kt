@@ -1,6 +1,12 @@
 package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,17 +20,21 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,19 +47,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oka1da.songsuite.data.Library
 import com.oka1da.songsuite.data.Playlist
 import com.oka1da.songsuite.data.Song
+import kotlinx.coroutines.launch
 
 private val SOURCES = listOf("Todas", "Setlists", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
 
@@ -85,12 +101,19 @@ internal fun SongPicker(
     onViewSelected: (() -> Unit)? = null,
     viewLabel: String = "Ver adicionadas",
 ) {
-    var source by rememberSaveable { mutableStateOf(SOURCES.first()) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(SongSort.Title) }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     var viewing by rememberSaveable { mutableStateOf(false) }
-    var sortMenu by remember { mutableStateOf(false) }
+    val pager = rememberPagerState { SOURCES.size }
+    val pills = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var collapsedPages by remember { mutableStateOf(mapOf<Int, Boolean>()) }
+    val collapsed = !viewing && collapsedPages[pager.targetPage] == true
+
+    LaunchedEffect(pager.targetPage) {
+        pills.animateScrollToItem((pager.targetPage - 1).coerceAtLeast(0))
+    }
 
     BackHandler { if (viewing) viewing = false else onBack() }
 
@@ -104,7 +127,27 @@ internal fun SongPicker(
         modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
-                title = { Text(if (viewing) "Adicionadas" else title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (viewing) "Adicionadas" else title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = if (collapsed) Modifier.widthIn(max = 148.dp).padding(end = 8.dp) else Modifier,
+                        )
+                        AnimatedVisibility(
+                            visible = collapsed,
+                            enter = expandHorizontally(tween(240)) + fadeIn(tween(220)),
+                            exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160)),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PillSearch(query, { query = it }, Modifier.weight(1f))
+                                PickerSortButton(sort) { sort = it }
+                            }
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = { if (viewing) viewing = false else onBack() }) {
                         Icon(AppIcons.Back, contentDescription = "Voltar")
@@ -147,68 +190,103 @@ internal fun SongPicker(
             }
 
             LazyRow(
+                state = pills,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(SOURCES) { name ->
-                    FilterChip(selected = source == name, onClick = { source = name }, label = { Text(name) }, shape = CircleShape)
-                }
-            }
-            Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillSearch(query, { query = it }, Modifier.weight(1f))
-                Box {
-                    IconButton(onClick = { sortMenu = true }) { Icon(AppIcons.Sort, contentDescription = "Ordenar") }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        SongSort.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.label, fontWeight = if (sort == option) FontWeight.Bold else null) },
-                                onClick = {
-                                    sort = option
-                                    sortMenu = false
-                                },
-                            )
-                        }
-                    }
+                itemsIndexed(SOURCES) { index, name ->
+                    FilterChip(
+                        selected = pager.targetPage == index,
+                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                        label = { Text(name) },
+                        shape = CircleShape,
+                    )
                 }
             }
 
             val term = searchable(query.trim())
             fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
+            val collapsePx = with(LocalDensity.current) { 48.dp.toPx() }
 
-            LazyColumn(Modifier.fillMaxSize()) {
-                when (source) {
-                    "Todas", "Favoritas" -> {
-                        val favorites = library.favorites.toSet()
-                        val songs = available.filter { matches(it) && (source == "Todas" || it.id in favorites) }
-                        if (songs.isEmpty()) emptyRow()
-                        songRows(songs) { onAdd(listOf(it)) }
-                    }
-                    else -> {
-                        val groups = if (source == "Setlists") {
-                            playlistGroups(library, available, selectedPlaylists, onAdd, onAddPlaylist, term)
-                        } else {
-                            available.filter { term in searchable("${it.title} ${it.artist} ${groupLabel(source, it)}") }
-                                .groupBy { groupLabel(source, it) }
-                                .toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
-                                .map { (name, songs) -> PickerGroup(name, name, songs) { onAdd(songs.map { it.id }) } }
-                        }
-                        if (groups.isEmpty()) emptyRow()
-                        groups.forEach { group ->
-                            val id = "$source:${group.id}"
-                            val open = term.isNotEmpty() || id in expanded
-                            item(key = id) {
-                                ListItem(
-                                    headlineContent = { Text(group.name, fontWeight = FontWeight.SemiBold) },
-                                    supportingContent = { Text("${songCount(group.songs.size)}  ${if (open) "▲" else "▼"}") },
-                                    trailingContent = { AddButton(group.name, group.add) },
-                                    modifier = Modifier.clickable { expanded = if (id in expanded) expanded - id else expanded + id },
-                                )
-                                HorizontalDivider()
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                val source = SOURCES[page]
+                val listState = rememberLazyListState()
+                LaunchedEffect(listState, collapsePx) {
+                    snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > collapsePx }
+                        .collect { scrolled ->
+                            if (collapsedPages[page] != scrolled) {
+                                collapsedPages = collapsedPages + (page to scrolled)
                             }
-                            if (open) songRows(group.songs, indent = true) { onAdd(listOf(it)) }
+                        }
+                }
+                LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                    item(key = "search-bar") {
+                        Row(
+                            Modifier
+                                .padding(start = 16.dp, end = 4.dp)
+                                .graphicsLayer {
+                                    alpha = if (listState.firstVisibleItemIndex > 0) 0f
+                                    else (1f - listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PillSearch(query, { query = it }, Modifier.weight(1f))
+                            PickerSortButton(sort) { sort = it }
+                        }
+                    }
+                    when (source) {
+                        "Todas", "Favoritas" -> {
+                            val favorites = library.favorites.toSet()
+                            val songs = available.filter { matches(it) && (source == "Todas" || it.id in favorites) }
+                            if (songs.isEmpty()) emptyRow()
+                            songRows(songs) { onAdd(listOf(it)) }
+                        }
+                        else -> {
+                            val groups = if (source == "Setlists") {
+                                playlistGroups(library, available, selectedPlaylists, onAdd, onAddPlaylist, term)
+                            } else {
+                                available.filter { term in searchable("${it.title} ${it.artist} ${groupLabel(source, it)}") }
+                                    .groupBy { groupLabel(source, it) }
+                                    .toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
+                                    .map { (name, songs) -> PickerGroup(name, name, songs) { onAdd(songs.map { it.id }) } }
+                            }
+                            if (groups.isEmpty()) emptyRow()
+                            groups.forEach { group ->
+                                val id = "$source:${group.id}"
+                                val open = term.isNotEmpty() || id in expanded
+                                item(key = id) {
+                                    ListItem(
+                                        headlineContent = { Text(group.name, fontWeight = FontWeight.SemiBold) },
+                                        supportingContent = { Text("${songCount(group.songs.size)}  ${if (open) "▲" else "▼"}") },
+                                        trailingContent = { AddButton(group.name, group.add) },
+                                        modifier = Modifier.clickable { expanded = if (id in expanded) expanded - id else expanded + id },
+                                    )
+                                    HorizontalDivider()
+                                }
+                                if (open) songRows(group.songs, indent = true) { onAdd(listOf(it)) }
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerSortButton(sort: SongSort, onSelect: (SongSort) -> Unit) {
+    var sortMenu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { sortMenu = true }) { Icon(AppIcons.Sort, contentDescription = "Ordenar") }
+        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+            SongSort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label, fontWeight = if (sort == option) FontWeight.Bold else null) },
+                    onClick = {
+                        onSelect(option)
+                        sortMenu = false
+                    },
+                )
             }
         }
     }

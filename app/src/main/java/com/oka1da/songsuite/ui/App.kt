@@ -318,6 +318,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 },
                                 onNewSong = { editSongId = newId("song") },
                                 onNewPlaylist = { newPlaylist() },
+                                onExport = { if (!viewModel.loading) exporter.launch("ciframaster-backup.json") },
                                 searching = searching,
                                 onSearchingChange = { searching = it },
                                 onOpenMenu = { scope.launch { drawer.open() } },

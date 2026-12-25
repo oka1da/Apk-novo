@@ -13,6 +13,7 @@ internal object AppIcons {
     val Clock = lineIcon(circle(12f, 12f, 9f) + "M12 7v5l3 2")
     val Plus = lineIcon("M12 5v14M5 12h14")
     val Sort = lineIcon("M3 8l4-4 4 4M7 4v16M21 16l-4 4-4-4M17 20V4")
+    val MoreVert = lineIcon(circle(12f, 5f, 1f) + circle(12f, 12f, 1f) + circle(12f, 19f, 1f))
     val Note = lineIcon("M9 18V5l12-2v13" + circle(6f, 18f, 3f) + circle(18f, 16f, 3f))
     val Chevron = lineIcon("M9 6l6 6-6 6")
     val NewSong = lineIcon("M14 3H6v18h12V7ZM14 3v4h4M12 11v6M9 14h6")

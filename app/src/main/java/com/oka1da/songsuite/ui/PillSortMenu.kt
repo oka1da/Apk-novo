@@ -34,3 +34,22 @@ internal fun PillSortMenu(pill: String, selected: String, onSelect: (String) -> 
         }
     }
 }
+
+@Composable
+internal fun PillOverflowMenu(label: String, options: List<Pair<String, () -> Unit>>) {
+    if (options.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(AppIcons.MoreVert, contentDescription = "Mais opções de $label", modifier = Modifier.size(22.dp))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (title, action) ->
+                DropdownMenuItem(
+                    text = { Text(title) },
+                    onClick = { expanded = false; action() },
+                )
+            }
+        }
+    }
+}
