@@ -1069,14 +1069,30 @@ fun ReaderScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
-                Text("Tom: ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(
-                    displayKey,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = READER_KEY_BLUE,
-                )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tom: ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        displayKey,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = READER_KEY_BLUE,
+                    )
+                }
+                if (readerCapo > 0 && selectedInstrument != ReaderInstrument.Teclado && selectedInstrument != ReaderInstrument.Baixo) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Capo: ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${readerCapo}ª casa",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = READER_KEY_BLUE,
+                        )
+                    }
+                }
             }
 
             if (song.notes.isNotBlank()) {
@@ -1199,8 +1215,16 @@ fun ReaderScreen(
                                         Text("+½", fontWeight = FontWeight.SemiBold)
                                     }
                                     if (semitones % 12 != 0) {
-                                        TextButton(onClick = { onTranspose(0) }) {
-                                            Text("Restaurar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        IconButton(
+                                            onClick = { onTranspose(0) },
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                AppIcons.Undo,
+                                                contentDescription = "Restaurar tom",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
                                         }
                                     }
                                 }
@@ -1225,8 +1249,16 @@ fun ReaderScreen(
                                         Text("+", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                     }
                                     if (readerCapo != song.capo) {
-                                        TextButton(onClick = { readerCapo = song.capo.coerceIn(0, 11) }) {
-                                            Text("Restaurar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        IconButton(
+                                            onClick = { readerCapo = song.capo.coerceIn(0, 11) },
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                AppIcons.Undo,
+                                                contentDescription = "Restaurar capo",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
                                         }
                                     }
                                 }
