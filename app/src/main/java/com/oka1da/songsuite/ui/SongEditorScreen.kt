@@ -1,6 +1,9 @@
 package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -159,6 +162,7 @@ fun SongEditorScreen(
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showSectionMenu by remember { mutableStateOf(false) }
+    var chordPopupActive by remember { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -262,6 +266,14 @@ fun SongEditorScreen(
     }
 
     val usedChords = remember(content) { Chords.extractChords(content, limit = 16) }
+    val lineAtCursor = remember(content, selectionStart) {
+        val safe = selectionStart.coerceIn(0, content.length)
+        val start = content.lastIndexOf('\n', (safe - 1).coerceAtLeast(0))
+            .let { if (it < 0 || safe == 0) 0 else it + 1 }
+        val end = content.indexOf('\n', safe).let { if (it < 0) content.length else it }
+        content.substring(start, end)
+    }
+    val showChordPopup = chordPopupActive && !previewMode && usedChords.isNotEmpty() && Chords.isChordLine(lineAtCursor)
     val lyricColor = MaterialTheme.colorScheme.onSurface
     val visualTransformation = remember(lyricColor) { ChordEditorTransformation(lyricColor) }
     val fieldValue = TextFieldValue(
@@ -302,6 +314,14 @@ fun SongEditorScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showDetails = true }) {
+                        Icon(
+                            AppIcons.Edit,
+                            contentDescription = "Dados da música",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                     IconButton(onClick = { previewMode = !previewMode }) {
                         Icon(
                             AppIcons.Eye,
@@ -310,7 +330,6 @@ fun SongEditorScreen(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    TextButton(onClick = { showDetails = true }) { Text("Dados") }
                     TextButton(
                         onClick = { onSave(draft) },
                         enabled = title.isNotBlank() && artist.isNotBlank(),
@@ -323,65 +342,41 @@ fun SongEditorScreen(
         bottomBar = {
             if (!previewMode) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
-                    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                        if (usedChords.isNotEmpty()) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                items(usedChords, key = { it }) { chord ->
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        modifier = Modifier.clip(CircleShape).clickable { insertAtCursor("$chord ") },
-                                    ) {
-                                        Text(
-                                            chord,
-                                            color = HIGHLIGHT_ORANGE,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                        )
-                                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) {
+                            Icon(AppIcons.Undo, contentDescription = "Desfazer", modifier = Modifier.size(19.dp))
+                        }
+                        IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) {
+                            Icon(AppIcons.Redo, contentDescription = "Refazer", modifier = Modifier.size(19.dp))
+                        }
+                        TextButton(onClick = { transpose(-1) }) { Text("−½") }
+                        TextButton(onClick = { transpose(1) }) { Text("+½") }
+                        Box {
+                            TextButton(onClick = { showSectionMenu = true }) { Text("[Seção]") }
+                            DropdownMenu(expanded = showSectionMenu, onDismissRequest = { showSectionMenu = false }) {
+                                SECTION_PRESETS.forEach { preset ->
+                                    DropdownMenuItem(
+                                        text = { Text(preset) },
+                                        onClick = {
+                                            showSectionMenu = false
+                                            insertSection(preset)
+                                        },
+                                    )
                                 }
                             }
-                            HorizontalDivider()
                         }
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) {
-                                Icon(AppIcons.Undo, contentDescription = "Desfazer", modifier = Modifier.size(19.dp))
-                            }
-                            IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) {
-                                Icon(AppIcons.Redo, contentDescription = "Refazer", modifier = Modifier.size(19.dp))
-                            }
-                            TextButton(onClick = { transpose(-1) }) { Text("−½") }
-                            TextButton(onClick = { transpose(1) }) { Text("+½") }
-                            Box {
-                                TextButton(onClick = { showSectionMenu = true }) { Text("[Seção]") }
-                                DropdownMenu(expanded = showSectionMenu, onDismissRequest = { showSectionMenu = false }) {
-                                    SECTION_PRESETS.forEach { preset ->
-                                        DropdownMenuItem(
-                                            text = { Text(preset) },
-                                            onClick = {
-                                                showSectionMenu = false
-                                                insertSection(preset)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            TextButton(onClick = { insertAtCursor(" ") }) { Text("Espaço") }
-                            TextButton(onClick = ::deleteCurrentLine, enabled = content.isNotEmpty()) { Text("− Linha") }
-                            TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(11) }) { Text("A−") }
-                            TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(24) }) { Text("A+") }
-                        }
+                        TextButton(onClick = { insertAtCursor(" ") }) { Text("Espaço") }
+                        TextButton(onClick = ::deleteCurrentLine, enabled = content.isNotEmpty()) { Text("− Linha") }
+                        TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(11) }) { Text("A−") }
+                        TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(24) }) { Text("A+") }
                     }
                 }
             }
@@ -447,6 +442,7 @@ fun SongEditorScreen(
                     BasicTextField(
                         value = fieldValue,
                         onValueChange = { updated ->
+                            chordPopupActive = true
                             selectionStart = updated.selection.start
                             selectionEnd = updated.selection.end
                             if (updated.text != content) {
@@ -481,6 +477,39 @@ fun SongEditorScreen(
                             field()
                         },
                     )
+                }
+                AnimatedVisibility(
+                    visible = showChordPopup,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 6.dp,
+                    ) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(usedChords, key = { it }) { chord ->
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.clip(CircleShape).clickable { insertAtCursor("$chord ") },
+                                ) {
+                                    Text(
+                                        chord,
+                                        color = HIGHLIGHT_ORANGE,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -523,7 +552,7 @@ fun SongEditorScreen(
                 Picker("Afinação", tuning, TUNING_IDS, ::tuningLabel) { tuning = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f)) {
-                        Field("BPM (30 a 240)", bpm, type = KeyboardType.Number) { bpm = it.filter(Char::isDigit).take(3) }
+                        Field("BPM", bpm, type = KeyboardType.Number) { bpm = it.filter(Char::isDigit).take(3) }
                     }
                     Box(Modifier.weight(1f)) {
                         Field("Duração (ex.: 3:45)", duration) { duration = it.take(8) }
