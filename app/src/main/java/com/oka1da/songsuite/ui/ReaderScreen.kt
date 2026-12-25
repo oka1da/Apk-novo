@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -833,15 +834,16 @@ fun ReaderScreen(
         song.key.ifBlank { "C" }.let { Chords.transposeKey(it, semitones) }
     }
 
-    var headerVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(scroll) {
+    val collapseRangePx = with(LocalDensity.current) { 120.dp.toPx() }
+    var headerProgress by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(scroll, collapseRangePx) {
         var prev = scroll.value
         snapshotFlow { scroll.value }.collect { current ->
             val delta = current - prev
-            when {
-                current <= 12 -> headerVisible = true
-                delta > 8 -> headerVisible = false
-                delta < -2 -> headerVisible = true
+            headerProgress = if (current <= 4) {
+                1f
+            } else {
+                (headerProgress - delta / collapseRangePx).coerceIn(0f, 1f)
             }
             prev = current
         }
@@ -1342,6 +1344,7 @@ fun ReaderScreen(
                 Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
+                    .graphicsLayer { alpha = (1f - headerProgress).coerceIn(0f, 1f) }
                     .background(
                         Brush.verticalGradient(
                             0f to bgColor,
@@ -1353,11 +1356,39 @@ fun ReaderScreen(
                     .height(64.dp),
             )
 
-            // Seta de voltar fixa no canto superior esquerdo quando o cabeçalho está oculto
-            AnimatedVisibility(
-                visible = !headerVisible,
-                enter = fadeIn(animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)),
-                exit = fadeOut(animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)),
+            // Cabeçalho flutuante (overlay) vinculado à rolagem: desliza e some em degradê sem mover a seta
+            if (headerProgress > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            translationY = -size.height * (1f - headerProgress)
+                            alpha = headerProgress
+                        },
+                ) {
+                    TopAppBar(
+                        title = { Text("Música", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        navigationIcon = { Spacer(Modifier.width(48.dp)) },
+                        actions = {
+                            IconButton(onClick = onToggleFavorite) {
+                                Icon(
+                                    AppIcons.Star,
+                                    contentDescription = if (favorite) "Remover dos favoritos" else "Favoritar",
+                                    tint = if (favorite) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(onClick = onEdit) {
+                                Icon(AppIcons.Edit, contentDescription = "Editar cifra", modifier = Modifier.size(20.dp))
+                            }
+                        },
+                    )
+                }
+            }
+
+            // Seta de voltar única e fixa no canto superior esquerdo (nunca sobe nem se move)
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
@@ -1366,42 +1397,6 @@ fun ReaderScreen(
                 IconButton(onClick = onBack) {
                     Icon(AppIcons.Back, contentDescription = "Voltar")
                 }
-            }
-
-            // Cabeçalho flutuante (overlay) que volta por cima do conteúdo sem empurrar nada
-            AnimatedVisibility(
-                visible = headerVisible,
-                enter = slideInVertically(
-                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-                ) { -it } + fadeIn(
-                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-                ),
-                exit = slideOutVertically(
-                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-                ) { -it } + fadeOut(
-                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-                ),
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                TopAppBar(
-                    title = { Text("Música", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Voltar") }
-                    },
-                    actions = {
-                        IconButton(onClick = onToggleFavorite) {
-                            Icon(
-                                AppIcons.Star,
-                                contentDescription = if (favorite) "Remover dos favoritos" else "Favoritar",
-                                tint = if (favorite) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        IconButton(onClick = onEdit) {
-                            Icon(AppIcons.Edit, contentDescription = "Editar cifra", modifier = Modifier.size(20.dp))
-                        }
-                    },
-                )
             }
         }
     }
