@@ -1,11 +1,14 @@
 package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +17,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,20 +51,27 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -76,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import com.oka1da.songsuite.data.Chords
 import com.oka1da.songsuite.data.Song
 import com.oka1da.songsuite.data.SongDraft
+import kotlinx.coroutines.launch
 
 private val KEYS = listOf(
     "C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B",
@@ -119,7 +134,7 @@ private class ChordEditorTransformation(private val lyricColor: Color) : VisualT
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SongEditorScreen(
     song: Song?,
@@ -149,6 +164,11 @@ fun SongEditorScreen(
 
     val undoStack = remember { mutableStateListOf<String>() }
     val redoStack = remember { mutableStateListOf<String>() }
+    val editorFocus = remember { FocusRequester() }
+    val bringIntoView = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
 
     val draft = SongDraft(title, artist, style, key, tuning, bpm, notes, duration, refUrl, content)
     val close = { if (draft == initial) onClose() else confirmDiscard = true }
@@ -210,6 +230,35 @@ fun SongEditorScreen(
     fun transpose(semitones: Int) {
         applyContentChange(Chords.transpose(content, semitones, key))
         key = Chords.transposeKey(key, semitones)
+    }
+
+    fun deleteCurrentLine() {
+        if (content.isEmpty()) return
+        val cursor = selectionStart.coerceIn(0, content.length)
+        val lineStart = content.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0))
+            .let { if (it < 0 || cursor == 0) 0 else it + 1 }
+        val lineEnd = content.indexOf('\n', cursor).let { if (it < 0) content.length else it }
+        val next = when {
+            lineEnd < content.length -> content.removeRange(lineStart, lineEnd + 1)
+            lineStart > 0 -> content.removeRange(lineStart - 1, lineEnd)
+            else -> ""
+        }
+        val newCursor = lineStart.coerceAtMost(next.length)
+        applyContentChange(next, newCursor)
+    }
+
+    LaunchedEffect(selectionEnd, imeBottom, textLayout) {
+        val layout = textLayout ?: return@LaunchedEffect
+        val safePos = selectionEnd.coerceIn(0, content.length)
+        val rect = layout.getCursorRect(safePos)
+        bringIntoView.bringIntoView(
+            Rect(
+                left = rect.left,
+                top = (rect.top - 36f).coerceAtLeast(0f),
+                right = rect.right + 24f,
+                bottom = rect.bottom + 84f,
+            ),
+        )
     }
 
     val usedChords = remember(content) { Chords.extractChords(content, limit = 16) }
@@ -329,6 +378,7 @@ fun SongEditorScreen(
                                 }
                             }
                             TextButton(onClick = { insertAtCursor(" ") }) { Text("Espaço") }
+                            TextButton(onClick = ::deleteCurrentLine, enabled = content.isNotEmpty()) { Text("− Linha") }
                             TextButton(onClick = { editorFontSize = (editorFontSize - 1).coerceAtLeast(11) }) { Text("A−") }
                             TextButton(onClick = { editorFontSize = (editorFontSize + 1).coerceAtMost(24) }) { Text("A+") }
                         }
@@ -338,12 +388,14 @@ fun SongEditorScreen(
         },
     ) { padding ->
         if (previewMode) {
-            Column(
+            Box(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                contentAlignment = Alignment.TopCenter,
             ) {
                 Text(
                     buildAnnotatedString {
@@ -356,7 +408,6 @@ fun SongEditorScreen(
                             }
                         }
                     },
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
                     fontFamily = FontFamily.Monospace,
                     fontSize = editorFontSize.sp,
                     lineHeight = (editorFontSize * 1.5f).sp,
@@ -364,47 +415,73 @@ fun SongEditorScreen(
                 )
             }
         } else {
-            // Tela cheia com margem lateral ampla (24.dp) para selecionar e editar acordes com precisão
-            Box(
+            // Tela cheia clicável em qualquer ponto, bloco centralizado com margem lateral pequena (12.dp)
+            BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        editorFocus.requestFocus()
+                        scope.launch {
+                            textLayout?.getCursorRect(selectionEnd.coerceIn(0, content.length))?.let { rect ->
+                                bringIntoView.bringIntoView(
+                                    Rect(rect.left, (rect.top - 36f).coerceAtLeast(0f), rect.right + 24f, rect.bottom + 84f),
+                                )
+                            }
+                        }
+                    },
             ) {
-                BasicTextField(
-                    value = fieldValue,
-                    onValueChange = { updated ->
-                        selectionStart = updated.selection.start
-                        selectionEnd = updated.selection.end
-                        if (updated.text != content) {
-                            applyContentChange(updated.text)
-                        }
-                    },
-                    modifier = Modifier.widthIn(min = 340.dp).fillMaxWidth(),
-                    textStyle = TextStyle(
-                        color = lyricColor,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = editorFontSize.sp,
-                        lineHeight = (editorFontSize * 1.5f).sp,
-                    ),
-                    visualTransformation = visualTransformation,
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                    cursorBrush = SolidColor(HIGHLIGHT_ORANGE),
-                    decorationBox = { field ->
-                        if (content.isEmpty()) {
-                            Text(
-                                "Cole ou digite a cifra aqui...\nUse [Refrão], [Intro] para separar seções.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = editorFontSize.sp,
-                                lineHeight = (editorFontSize * 1.5f).sp,
-                            )
-                        }
-                        field()
-                    },
-                )
+                val minAreaWidth = (maxWidth - 24.dp).coerceAtLeast(280.dp)
+                val minAreaHeight = (maxHeight - 28.dp).coerceAtLeast(240.dp)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    BasicTextField(
+                        value = fieldValue,
+                        onValueChange = { updated ->
+                            selectionStart = updated.selection.start
+                            selectionEnd = updated.selection.end
+                            if (updated.text != content) {
+                                applyContentChange(updated.text)
+                            }
+                        },
+                        onTextLayout = { textLayout = it },
+                        modifier = Modifier
+                            .widthIn(min = minAreaWidth)
+                            .heightIn(min = minAreaHeight)
+                            .focusRequester(editorFocus)
+                            .bringIntoViewRequester(bringIntoView),
+                        textStyle = TextStyle(
+                            color = lyricColor,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = editorFontSize.sp,
+                            lineHeight = (editorFontSize * 1.5f).sp,
+                        ),
+                        visualTransformation = visualTransformation,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                        cursorBrush = SolidColor(HIGHLIGHT_ORANGE),
+                        decorationBox = { field ->
+                            if (content.isEmpty()) {
+                                Text(
+                                    "Cole ou digite a cifra aqui...\nUse [Refrão], [Intro] para separar seções.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = editorFontSize.sp,
+                                    lineHeight = (editorFontSize * 1.5f).sp,
+                                )
+                            }
+                            field()
+                        },
+                    )
+                }
             }
         }
     }
