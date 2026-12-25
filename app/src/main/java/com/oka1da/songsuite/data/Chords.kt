@@ -110,4 +110,20 @@ object Chords {
             if (isChordLine(line)) transposeLine(normalize(line), semitones, useFlats) else line
         }
     }
+
+    /** Extrai acordes únicos na ordem em que aparecem na cifra para exibir os diagramas. */
+    fun extractChords(content: String, limit: Int = 24): List<String> {
+        val result = LinkedHashSet<String>()
+        for (line in content.split('\n')) {
+            if (!isChordLine(line)) continue
+            val body = normalize(line).trim().replace(SECTION_TAG, "").replace(SECTION_LABEL, "")
+            for (token in body.split(Regex("""[\s|]+""")).filter { it.isNotEmpty() }) {
+                if (isChord(token)) {
+                    result += unwrap(token).core
+                    if (result.size >= limit) return result.toList()
+                }
+            }
+        }
+        return result.toList()
+    }
 }

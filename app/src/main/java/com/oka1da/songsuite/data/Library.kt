@@ -19,6 +19,7 @@ data class Song(val json: JSONObject) {
     val duration: String = json.text("duration")
     val coverUrl: String = json.text("coverUrl")
     val artistImageUrl: String = json.text("artistImageUrl")
+    val previewUrl: String = json.text("previewUrl")
     val metadataFetchedAt: Long = json.optLong("metadataFetchedAt")
     val notes: String = json.text("notes")
     val content: String = json.text("content")
@@ -27,6 +28,7 @@ data class Song(val json: JSONObject) {
     fun needsMetadata(): Boolean =
         title.isNotBlank() && (
             (coverUrl.isBlank() && artistImageUrl.isBlank()) ||
+                previewUrl.isBlank() ||
                 (metadataFetchedAt == 0L && (duration.isBlank() || style.isBlank() || style == "Outros"))
             )
 }
@@ -171,6 +173,9 @@ data class Library(
         }
         if (existing.artistImageUrl.isBlank() && metadata.artistImageUrl.isNotBlank()) {
             json.put("artistImageUrl", metadata.artistImageUrl)
+        }
+        if (existing.previewUrl.isBlank() && metadata.previewUrl.isNotBlank()) {
+            json.put("previewUrl", metadata.previewUrl)
         }
         return copy(songs = songs.upsert(Song(json)) { it.id })
     }

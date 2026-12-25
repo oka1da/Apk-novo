@@ -16,9 +16,11 @@ data class SongMetadata(
     val bpm: Int = 0,
     val coverUrl: String = "",
     val artistImageUrl: String = "",
+    val previewUrl: String = "",
 ) {
     fun hasAny(): Boolean =
-        style.isNotBlank() || duration.isNotBlank() || bpm > 0 || coverUrl.isNotBlank() || artistImageUrl.isNotBlank()
+        style.isNotBlank() || duration.isNotBlank() || bpm > 0 ||
+            coverUrl.isNotBlank() || artistImageUrl.isNotBlank() || previewUrl.isNotBlank()
 }
 
 data class StyleTrack(
@@ -57,6 +59,7 @@ object MetadataService {
             bpm = deezer.bpm.takeIf { it in 30..240 } ?: itunes.bpm,
             coverUrl = itunes.coverUrl.ifBlank { deezer.coverUrl },
             artistImageUrl = deezer.artistImageUrl.ifBlank { itunes.artistImageUrl },
+            previewUrl = itunes.previewUrl.ifBlank { deezer.previewUrl },
         )
 
         if (merged.duration.isBlank() || merged.style.isBlank()) {
@@ -192,7 +195,8 @@ object MetadataService {
         val art = first.optString("artworkUrl100").trim()
             .replace("100x100bb", "600x600bb")
             .replace("http://", "https://")
-        return SongMetadata(style = genre, duration = duration, coverUrl = art)
+        val preview = first.optString("previewUrl").trim().replace("http://", "https://")
+        return SongMetadata(style = genre, duration = duration, coverUrl = art, previewUrl = preview)
     }
 
     internal fun parseItunesAlbum(root: JSONObject): SongMetadata {
@@ -215,7 +219,8 @@ object MetadataService {
         val artistImg = artist?.optString("picture_big").orEmpty()
             .ifBlank { artist?.optString("picture_medium").orEmpty() }
             .replace("http://", "https://")
-        return SongMetadata(duration = duration, bpm = bpm, coverUrl = cover, artistImageUrl = artistImg)
+        val preview = track.optString("preview").trim().replace("http://", "https://")
+        return SongMetadata(duration = duration, bpm = bpm, coverUrl = cover, artistImageUrl = artistImg, previewUrl = preview)
     }
 
     internal fun parseDeezerTracks(root: JSONObject): List<StyleTrack> {
