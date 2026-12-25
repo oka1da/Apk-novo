@@ -1,6 +1,8 @@
 package com.oka1da.songsuite.ui
 
 import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -487,10 +489,10 @@ private fun lookupFrets(chord: String, shapes: Map<String, IntArray>): IntArray?
     return shapes[base] ?: shapes[simple] ?: shapes[base.take(2)] ?: shapes[base.take(1)]
 }
 
-private fun lookupVoicings(chord: String, instrument: ReaderInstrument): List<IntArray> {
+private fun lookupVoicings(chord: String, instrument: ReaderInstrument, maxCount: Int = 25): List<IntArray> {
     val base = chord.substringBefore("/")
     val simple = Chords.simplify(base)
-    return when (instrument) {
+    val seed: List<IntArray> = when (instrument) {
         ReaderInstrument.Violao, ReaderInstrument.Guitarra -> {
             GUITAR_ALT_VOICINGS[base]
                 ?: GUITAR_ALT_VOICINGS[simple]
@@ -499,9 +501,161 @@ private fun lookupVoicings(chord: String, instrument: ReaderInstrument): List<In
         }
         ReaderInstrument.Ukulele -> lookupFrets(chord, UKULELE_SHAPES)?.let { listOf(it) } ?: emptyList()
         ReaderInstrument.Cavaquinho -> lookupFrets(chord, CAVAQUINHO_SHAPES)?.let { listOf(it) } ?: emptyList()
-        ReaderInstrument.Baixo -> listOf(bassFretPosition(chord))
-        ReaderInstrument.Teclado -> emptyList()
+        ReaderInstrument.Baixo -> {
+            val open = intArrayOf(4, 9, 2, 7)
+            val noteStr = chord.substringAfter("/", "").let { ROOT_REGEX.find(it)?.value }
+                ?: ROOT_REGEX.find(chord)?.value
+                ?: return emptyList()
+            val target = NOTE_TO_SEMITONE[noteStr] ?: return emptyList()
+            val out = mutableListOf<IntArray>()
+            for (s in open.indices) {
+                val f = Math.floorMod(target - open[s], 12)
+                out += IntArray(4) { if (it == s) f else -1 }
+                if (f + 12 <= 15) out += IntArray(4) { if (it == s) f + 12 else -1 }
+            }
+            return out.sortedBy { it.firstOrNull { v -> v >= 0 } ?: 99 }.take(maxCount)
+        }
+        ReaderInstrument.Teclado -> return emptyList()
     }
+
+    val openNotes = when (instrument) {
+        ReaderInstrument.Violao, ReaderInstrument.Guitarra -> intArrayOf(4, 9, 2, 7, 11, 4)
+        ReaderInstrument.Ukulele -> intArrayOf(7, 0, 4, 9)
+        ReaderInstrument.Cavaquinho -> intArrayOf(2, 7, 11, 2)
+        else -> return seed
+    }
+    val required = chordPitchClasses(chord)
+    if (required.isEmpty()) return seed
+
+    val seen = LinkedHashSet<String>()
+    val result = mutableListOf<IntArray>()
+    seed.forEach { shape ->
+        val key = shape.joinToString(",")
+        if (seen.add(key)) result += shape
+    }
+
+    val nStrings = openNotes.size
+    val candidates = Array(nStrings) { s ->
+        buildList {
+            for (f in 0..14) {
+                if ((openNotes[s] + f) % 12 in required) add(f)
+            }
+        }
+    }
+
+    // Gera formas tocáveis ao longo do braço (janela de até 4 casas) até maxCount (25)
+    for (winStart in 0..11) {
+        if (result.size >= maxCount) break
+        val winEnd = winStart + 3
+        val perString = Array(nStrings) { s ->
+            val opts = mutableListOf<Int>()
+            for (f in candidates[s]) {
+                if (f == 0 && winStart <= 1) opts += 0
+                else if (f in winStart.coerceAtLeast(1)..winEnd) opts += f
+            }
+            if (nStrings == 6 && s < 2) opts += -1
+            opts.distinct()
+        }
+        val current = IntArray(nStrings)
+        fun dfs(s: Int) {
+            if (result.size >= maxCount) return
+            if (s == nStrings) {
+                val played = current.indices.filter { current[it] >= 0 }
+                if (played.size < if (nStrings == 6) 4 else 4) return
+                // Evita cordas abafadas no meio das cordas tocadas
+                val firstPlayed = played.first()
+                if ((firstPlayed until nStrings).any { current[it] < 0 }) return
+                val pitches = played.map { (openNotes[it] + current[it]) % 12 }.toSet()
+                if (!pitches.containsAll(required)) return
+                val key = current.joinToString(",")
+                if (seen.add(key)) result += current.copyOf()
+                return
+            }
+            for (f in perString[s]) {
+                current[s] = f
+                dfs(s + 1)
+                if (result.size >= maxCount) return
+            }
+        }
+        dfs(0)
+    }
+    return result.take(maxCount)
+}
+
+private fun playChordAudio(chord: String, instrument: ReaderInstrument, frets: IntArray?) {
+    val midiNotes: List<Int> = when {
+        instrument == ReaderInstrument.Teclado || frets == null -> {
+            val pitches = chordPitchClasses(chord).sorted()
+            pitches.map { 60 + it }
+        }
+        else -> {
+            val openMidi = when (instrument) {
+                ReaderInstrument.Violao, ReaderInstrument.Guitarra -> intArrayOf(40, 45, 50, 55, 59, 64)
+                ReaderInstrument.Ukulele -> intArrayOf(67, 60, 64, 69)
+                ReaderInstrument.Cavaquinho -> intArrayOf(62, 67, 71, 74)
+                ReaderInstrument.Baixo -> intArrayOf(28, 33, 38, 43)
+                ReaderInstrument.Teclado -> intArrayOf()
+            }
+            frets.indices.mapNotNull { s ->
+                val f = frets[s]
+                if (f >= 0 && s < openMidi.size) openMidi[s] + f else null
+            }
+        }
+    }
+    if (midiNotes.isEmpty()) return
+
+    Thread {
+        runCatching {
+            val sampleRate = 44100
+            val durationSec = 1.25
+            val totalSamples = (sampleRate * durationSec).toInt()
+            val mix = DoubleArray(totalSamples)
+            val strumSamples = (sampleRate * 0.032).toInt()
+
+            midiNotes.forEachIndexed { idx, midi ->
+                val freq = 440.0 * Math.pow(2.0, (midi - 69) / 12.0)
+                val start = idx * strumSamples
+                val twoPiF = 2.0 * Math.PI * freq / sampleRate
+                for (i in start until totalSamples) {
+                    val t = (i - start).toDouble() / sampleRate
+                    val env = Math.exp(-3.2 * t) * (1.0 - Math.exp(-90.0 * t))
+                    val wave = Math.sin(twoPiF * (i - start)) * 0.65 +
+                        Math.sin(2.0 * twoPiF * (i - start)) * 0.25 +
+                        Math.sin(3.0 * twoPiF * (i - start)) * 0.10
+                    mix[i] += wave * env
+                }
+            }
+
+            val maxAmp = mix.maxOfOrNull { kotlin.math.abs(it) }?.coerceAtLeast(1e-6) ?: 1.0
+            val pcm = ShortArray(totalSamples) { i ->
+                ((mix[i] / maxAmp) * 0.72 * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build(),
+                )
+                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            Thread.sleep((durationSec * 1000).toLong() + 100)
+            track.stop()
+            track.release()
+        }
+    }.start()
 }
 
 private fun chordPitchClasses(chord: String): Set<Int> {
@@ -554,7 +708,7 @@ private fun bassFretPosition(chord: String): IntArray {
 }
 
 @Composable
-private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
+private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null, large: Boolean = false) {
     val stringCount = frets.size
     val positive = frets.filter { it > 0 }
     val minFret = positive.minOrNull() ?: 1
@@ -565,6 +719,7 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
     val fingerTextColor = if (dotHighlight != null) Color.Black else MaterialTheme.colorScheme.surface
     val fretLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
+    val scale = if (large) 1.75f else 1f
 
     // Detecta pestana (2+ cordas na menor casa pressionada sem corda solta no meio)
     val barreRange: IntRange? = remember(frets) {
@@ -595,18 +750,18 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
         map
     }
 
-    val canvasWidth = when {
+    val baseWidth = when {
         stringCount == 6 && startFret > 1 -> 68.dp
         stringCount == 6 -> 62.dp
         startFret > 1 -> 58.dp
         else -> 52.dp
     }
-    Canvas(Modifier.size(width = canvasWidth, height = 66.dp)) {
-        val topPad = 12.dp.toPx()
-        val bottomPad = 5.dp.toPx()
-        val barH = 8.2.dp.toPx()
-        val leftPad = if (startFret > 1) 19.dp.toPx() else 7.dp.toPx()
-        val rightPad = 7.dp.toPx()
+    Canvas(Modifier.size(width = baseWidth * scale, height = 66.dp * scale)) {
+        val topPad = 12.dp.toPx() * scale
+        val bottomPad = 5.dp.toPx() * scale
+        val barH = 8.2.dp.toPx() * scale
+        val leftPad = (if (startFret > 1) 19.dp.toPx() else 7.dp.toPx()) * scale
+        val rightPad = 7.dp.toPx() * scale
         val gridW = size.width - leftPad - rightPad
         val gridH = size.height - topPad - bottomPad
         val colStep = gridW / (stringCount - 1).coerceAtLeast(1).toFloat()
@@ -616,9 +771,9 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
         if (startFret > 1) {
             val labelLayout = textMeasurer.measure(
                 text = "${startFret}ª",
-                style = TextStyle(color = fretLabelColor, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold),
+                style = TextStyle(color = fretLabelColor, fontSize = (8.5f * scale).sp, fontWeight = FontWeight.SemiBold),
             )
-            val labelRightEdge = leftPad - barH / 2f - 2.5.dp.toPx()
+            val labelRightEdge = leftPad - barH / 2f - 2.5.dp.toPx() * scale
             drawText(
                 textLayoutResult = labelLayout,
                 topLeft = Offset(
@@ -631,12 +786,12 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
         // Cordas verticais
         for (s in 0 until stringCount) {
             val x = leftPad + s * colStep
-            drawLine(lineColor, Offset(x, topPad), Offset(x, topPad + gridH), strokeWidth = 1.dp.toPx())
+            drawLine(lineColor, Offset(x, topPad), Offset(x, topPad + gridH), strokeWidth = 1.dp.toPx() * scale)
         }
         // Trastes horizontais
         for (f in 0..4) {
             val y = topPad + f * rowStep
-            val stroke = if (f == 0 && startFret == 1) 2.8.dp.toPx() else 1.dp.toPx()
+            val stroke = (if (f == 0 && startFret == 1) 2.8.dp.toPx() else 1.dp.toPx()) * scale
             drawLine(lineColor, Offset(leftPad, y), Offset(leftPad + gridW, y), strokeWidth = stroke)
         }
 
@@ -656,7 +811,7 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
                 )
                 val numLayout = textMeasurer.measure(
                     text = "1",
-                    style = TextStyle(color = fingerTextColor, fontSize = 6.8.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = fingerTextColor, fontSize = (6.8f * scale).sp, fontWeight = FontWeight.Bold),
                 )
                 drawText(
                     textLayoutResult = numLayout,
@@ -666,21 +821,21 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
         }
 
         // Marcadores (X / O) e dedos com numeração
-        val dotRadius = 4.2.dp.toPx()
+        val dotRadius = 4.2.dp.toPx() * scale
         for (s in 0 until stringCount) {
             val x = leftPad + s * colStep
             val fret = frets[s]
             if (fret == -1) {
-                val r = 2.4.dp.toPx()
-                val cy = topPad - 6.dp.toPx()
-                drawLine(lineColor, Offset(x - r, cy - r), Offset(x + r, cy + r), strokeWidth = 1.2.dp.toPx())
-                drawLine(lineColor, Offset(x - r, cy + r), Offset(x + r, cy - r), strokeWidth = 1.2.dp.toPx())
+                val r = 2.4.dp.toPx() * scale
+                val cy = topPad - 6.dp.toPx() * scale
+                drawLine(lineColor, Offset(x - r, cy - r), Offset(x + r, cy + r), strokeWidth = 1.2.dp.toPx() * scale)
+                drawLine(lineColor, Offset(x - r, cy + r), Offset(x + r, cy - r), strokeWidth = 1.2.dp.toPx() * scale)
             } else if (fret == 0) {
                 drawCircle(
                     if (dotHighlight != null) dotHighlight else lineColor,
-                    radius = 2.6.dp.toPx(),
-                    center = Offset(x, topPad - 6.dp.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()),
+                    radius = 2.6.dp.toPx() * scale,
+                    center = Offset(x, topPad - 6.dp.toPx() * scale),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx() * scale),
                 )
             } else {
                 if (barreRange != null && s in barreRange && fret == barreFretVal) continue
@@ -692,7 +847,7 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
                     if (finger != null && dotHighlight == null) {
                         val numLayout = textMeasurer.measure(
                             text = finger.toString(),
-                            style = TextStyle(color = fingerTextColor, fontSize = 6.8.sp, fontWeight = FontWeight.Bold),
+                            style = TextStyle(color = fingerTextColor, fontSize = (6.8f * scale).sp, fontWeight = FontWeight.Bold),
                         )
                         drawText(
                             textLayoutResult = numLayout,
@@ -1639,17 +1794,21 @@ fun ReaderScreen(
                 }
             }
 
-            // Pop-up compacto de visualização e troca de forma do acorde clicado
+            // Pop-up centralizado estilo comercial: < diagrama grande > + "1 de N" + Usar + Ouvir
             inspectingChord?.let { target ->
                 val chord = target.chord
-                val voicings = remember(chord, selectedInstrument) { lookupVoicings(chord, selectedInstrument) }
-                val activeIdx = (target.occurrenceKey?.let { occurrenceVoicings[it] } ?: selectedVoicings[chord] ?: 0)
+                val voicings = remember(chord, selectedInstrument) { lookupVoicings(chord, selectedInstrument, maxCount = 25) }
+                val initialIdx = (target.occurrenceKey?.let { occurrenceVoicings[it] } ?: selectedVoicings[chord] ?: 0)
                     .coerceIn(0, (voicings.size - 1).coerceAtLeast(0))
+                var browseIdx by remember(target, selectedInstrument) { mutableIntStateOf(initialIdx) }
+                val safeIdx = browseIdx.coerceIn(0, (voicings.size - 1).coerceAtLeast(0))
+                val currentFrets = voicings.getOrNull(safeIdx)
                 val pending = pendingVoicingChoice
+
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f))
+                        .background(Color.Black.copy(alpha = 0.52f))
                         .clickable {
                             pendingVoicingChoice = null
                             inspectingChord = null
@@ -1657,149 +1816,217 @@ fun ReaderScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        shadowElevation = 14.dp,
+                        shadowElevation = 16.dp,
                         modifier = Modifier
                             .padding(horizontal = 24.dp)
-                            .widthIn(max = 360.dp)
+                            .widthIn(max = 340.dp)
+                            .fillMaxWidth()
                             .clickable(enabled = false) {},
                     ) {
-                        Column(
-                            Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
+                        Box(Modifier.fillMaxWidth()) {
+                            IconButton(
+                                onClick = {
+                                    pendingVoicingChoice = null
+                                    inspectingChord = null
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(34.dp),
                             ) {
-                                Column(Modifier.weight(1f)) {
+                                Icon(
+                                    AppIcons.Close,
+                                    contentDescription = "Fechar",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         chord,
-                                        style = MaterialTheme.typography.titleLarge,
+                                        fontSize = 26.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = HIGHLIGHT_ORANGE,
                                     )
-                                    Text(
-                                        if (voicings.size > 1) {
-                                            "${selectedInstrument.label} · ${voicings.size} formas"
-                                        } else {
-                                            selectedInstrument.label
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    if (voicings.size > 1) {
+                                        Text(
+                                            "${safeIdx + 1} de ${voicings.size}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        Text(
+                                            selectedInstrument.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                                IconButton(
-                                    onClick = {
-                                        pendingVoicingChoice = null
-                                        inspectingChord = null
-                                    },
-                                    modifier = Modifier.size(34.dp),
+
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(
-                                        AppIcons.Close,
-                                        contentDescription = "Fechar",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                            if (selectedInstrument == ReaderInstrument.Teclado) {
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    PianoChordDiagram(chord)
-                                }
-                            } else if (voicings.isNotEmpty()) {
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    contentPadding = PaddingValues(end = 4.dp),
-                                ) {
-                                    items(voicings.indices.toList()) { idx ->
-                                        val selected = idx == activeIdx
-                                        Surface(
-                                            onClick = {
-                                                if (idx == activeIdx) return@Surface
-                                                if (target.occurrenceKey != null) {
-                                                    pendingVoicingChoice = target to idx
-                                                } else {
-                                                    selectedVoicings = selectedVoicings + (chord to idx)
-                                                }
-                                            },
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = if (selected) {
-                                                HIGHLIGHT_ORANGE.copy(alpha = 0.12f)
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceContainer
-                                            },
-                                            border = BorderStroke(
-                                                width = if (selected) 1.4.dp else 0.8.dp,
-                                                color = if (selected) {
-                                                    HIGHLIGHT_ORANGE
-                                                } else {
-                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                                },
-                                            ),
-                                        ) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                            ) {
-                                                FretboardDiagram(
-                                                    frets = voicings[idx],
-                                                    dotHighlight = if (selectedInstrument == ReaderInstrument.Baixo) HIGHLIGHT_ORANGE else null,
-                                                )
-                                                Spacer(Modifier.height(4.dp))
-                                                Text(
-                                                    "Forma ${idx + 1}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
+                                    Surface(
+                                        onClick = { if (safeIdx > 0) browseIdx = safeIdx - 1 },
+                                        enabled = safeIdx > 0,
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color.Transparent,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (safeIdx > 0) 0.55f else 0.2f),
+                                        ),
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                AppIcons.ChevronLeft,
+                                                contentDescription = "Forma anterior",
+                                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (safeIdx > 0) 1f else 0.3f),
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (selectedInstrument == ReaderInstrument.Teclado) {
+                                            PianoChordDiagram(chord)
+                                        } else if (currentFrets != null) {
+                                            FretboardDiagram(
+                                                frets = currentFrets,
+                                                dotHighlight = if (selectedInstrument == ReaderInstrument.Baixo) HIGHLIGHT_ORANGE else null,
+                                                large = true,
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        onClick = { if (safeIdx < voicings.lastIndex) browseIdx = safeIdx + 1 },
+                                        enabled = safeIdx < voicings.lastIndex,
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color.Transparent,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (safeIdx < voicings.lastIndex) 0.55f else 0.2f),
+                                        ),
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                AppIcons.Chevron,
+                                                contentDescription = "Próxima forma",
+                                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (safeIdx < voicings.lastIndex) 1f else 0.3f),
+                                                modifier = Modifier.size(20.dp),
+                                            )
                                         }
                                     }
                                 }
-                            }
-                            if (pending != null) {
-                                val (pTarget, pIdx) = pending
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp, end = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        "Aplicar Forma ${pIdx + 1} de ${pTarget.chord}?",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
+
+                                if (pending != null) {
+                                    val (pTarget, pIdx) = pending
+                                    Column(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            "Usar forma ${pIdx + 1} de ${pTarget.chord}?",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pTarget.occurrenceKey?.let { key ->
+                                                        occurrenceVoicings = occurrenceVoicings + (key to pIdx)
+                                                    }
+                                                    pendingVoicingChoice = null
+                                                    inspectingChord = null
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ) {
+                                                Text("Somente este", fontSize = 12.sp, maxLines = 1)
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    selectedVoicings = selectedVoicings + (pTarget.chord to pIdx)
+                                                    pendingVoicingChoice = null
+                                                    inspectingChord = null
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ) {
+                                                Text("Todos da cifra", fontSize = 12.sp, color = HIGHLIGHT_ORANGE, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                } else {
                                     Row(
                                         Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        OutlinedButton(
+                                        Surface(
                                             onClick = {
-                                                pTarget.occurrenceKey?.let { key ->
-                                                    occurrenceVoicings = occurrenceVoicings + (key to pIdx)
+                                                if (target.occurrenceKey != null) {
+                                                    pendingVoicingChoice = target to safeIdx
+                                                } else {
+                                                    selectedVoicings = selectedVoicings + (chord to safeIdx)
+                                                    inspectingChord = null
                                                 }
-                                                pendingVoicingChoice = null
                                             },
-                                            modifier = Modifier.weight(1f),
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = HIGHLIGHT_ORANGE.copy(alpha = 0.16f),
+                                            border = BorderStroke(1.dp, HIGHLIGHT_ORANGE.copy(alpha = 0.7f)),
+                                            modifier = Modifier.weight(1f).height(44.dp),
                                         ) {
-                                            Text("Somente este", fontSize = 12.sp, maxLines = 1)
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    "Usar",
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = HIGHLIGHT_ORANGE,
+                                                )
+                                            }
                                         }
-                                        OutlinedButton(
-                                            onClick = {
-                                                selectedVoicings = selectedVoicings + (pTarget.chord to pIdx)
-                                                pendingVoicingChoice = null
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                        Surface(
+                                            onClick = { playChordAudio(chord, selectedInstrument, currentFrets) },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = Color.Transparent,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                            modifier = Modifier.weight(1f).height(44.dp),
                                         ) {
-                                            Text("Toda a cifra", fontSize = 12.sp, color = HIGHLIGHT_ORANGE, maxLines = 1)
+                                            Row(
+                                                Modifier.fillMaxSize(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    AppIcons.Play,
+                                                    contentDescription = "Ouvir acorde",
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Text(
+                                                    "Ouvir",
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
                                         }
                                     }
                                 }
