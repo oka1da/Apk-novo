@@ -82,6 +82,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -628,12 +631,43 @@ private fun LazyListScope.groups(
 }
 
 @Composable
+private fun SongArt(song: Song) {
+    val art = song.coverUrl.ifBlank { song.artistImageUrl }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.size(42.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                AppIcons.Note,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            if (art.isNotBlank()) {
+                AsyncImage(
+                    model = art,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+    }
+}
+
+private fun songSubtitle(song: Song): String =
+    listOf(song.artist, song.duration).filter { it.isNotBlank() }.joinToString(" · ")
+
+@Composable
 private fun SongCard(song: Song, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = CARD_MODIFIER) {
         ListItem(
+            leadingContent = { SongArt(song) },
             headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = {
-                Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(songSubtitle(song), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
             trailingContent = {
                 Text(song.key, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -739,9 +773,10 @@ private fun LazyListScope.songRows(songs: List<Song>, emptyText: String, onOpen:
 @Composable
 internal fun SongRow(song: Song, onClick: () -> Unit) {
     ListItem(
+        leadingContent = { SongArt(song) },
         headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
-            Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(songSubtitle(song), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         trailingContent = {
             Text(song.key, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

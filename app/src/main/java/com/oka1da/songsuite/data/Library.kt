@@ -16,9 +16,18 @@ data class Song(val json: JSONObject) {
     val tuning: String = json.text("tuning")
     val capo: Int = json.optInt("capo")
     val bpm: Int = json.optInt("bpm")
+    val duration: String = json.text("duration")
+    val coverUrl: String = json.text("coverUrl")
+    val artistImageUrl: String = json.text("artistImageUrl")
+    val metadataFetchedAt: Long = json.optLong("metadataFetchedAt")
     val notes: String = json.text("notes")
     val content: String = json.text("content")
     val updatedAt: Long = json.optLong("updatedAt")
+
+    fun needsMetadata(): Boolean =
+        metadataFetchedAt == 0L &&
+            title.isNotBlank() &&
+            (coverUrl.isBlank() || artistImageUrl.isBlank() || duration.isBlank() || style.isBlank() || style == "Outros")
 }
 
 /** Campos editáveis de uma cifra, como texto digitado no formulário. */
@@ -137,6 +146,28 @@ data class Library(
                 .put("originalCapo", 0)
         }
         return copy(songs = songs.upsert(Song(json)) { it.id }, deletedSongs = deletedSongs - id)
+    }
+
+    /** Preenche apenas metadados ausentes obtidos de APIs oficiais sem sobrescrever edições manuais. */
+    fun enrichSong(id: String, metadata: SongMetadata, now: Long): Library {
+        val existing = song(id) ?: return this
+        val json = existing.json.copy().put("metadataFetchedAt", now)
+        if ((existing.style.isBlank() || existing.style == "Outros") && metadata.style.isNotBlank()) {
+            json.put("style", metadata.style)
+        }
+        if (existing.duration.isBlank() && metadata.duration.isNotBlank()) {
+            json.put("duration", metadata.duration)
+        }
+        if (existing.bpm <= 0 && metadata.bpm in 30..240) {
+            json.put("bpm", metadata.bpm)
+        }
+        if (existing.coverUrl.isBlank() && metadata.coverUrl.isNotBlank()) {
+            json.put("coverUrl", metadata.coverUrl)
+        }
+        if (existing.artistImageUrl.isBlank() && metadata.artistImageUrl.isNotBlank()) {
+            json.put("artistImageUrl", metadata.artistImageUrl)
+        }
+        return copy(songs = songs.upsert(Song(json)) { it.id })
     }
 
     fun deleteSong(id: String, now: Long): Library = copy(

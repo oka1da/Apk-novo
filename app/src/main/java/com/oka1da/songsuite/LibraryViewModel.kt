@@ -19,7 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.oka1da.songsuite.data.Library
+import com.oka1da.songsuite.data.MetadataService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,6 +35,7 @@ class LibraryViewModel(application: Application, private val accountId: String, 
         private set
     var authorizingDrive by mutableStateOf(false)
         private set
+    private var metadataJob: Job? = null
     private val backupListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         viewModelScope.launch {
             backup = backupStore.status()
@@ -52,7 +56,10 @@ class LibraryViewModel(application: Application, private val accountId: String, 
         viewModelScope.launch {
             mutex.withLock {
                 runCatching { withContext(Dispatchers.IO) { read() } }
-                    .onSuccess { library = it }
+                    .onSuccess {
+                        library = it
+                        enrichPendingMetadata()
+                    }
                     .onFailure { message = "Não foi possível ler a biblioteca salva." }
                 loading = false
             }
@@ -73,8 +80,33 @@ class LibraryViewModel(application: Application, private val accountId: String, 
                         }
                         if (successMessage != null) message = successMessage
                         onSaved()
+                        enrichPendingMetadata()
                     }
                     .onFailure { message = "Não foi possível salvar." }
+            }
+        }
+    }
+
+    private fun enrichPendingMetadata() {
+        if (metadataJob?.isActive == true) return
+        val pending = library.songs.filter { it.needsMetadata() }.take(12)
+        if (pending.isEmpty()) return
+        metadataJob = viewModelScope.launch {
+            for (song in pending) {
+                val meta = runCatching { MetadataService.fetchSongMetadata(song.title, song.artist) }.getOrNull()
+                if (meta != null) {
+                    val now = System.currentTimeMillis()
+                    mutex.withLock {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                read().enrichSong(song.id, meta, now).also(::write)
+                            }
+                        }.onSuccess { updated ->
+                            library = updated
+                        }
+                    }
+                }
+                delay(250)
             }
         }
     }
