@@ -1,22 +1,17 @@
 package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,9 +26,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -41,15 +33,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.LocalTextSelectionColors
-import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,14 +51,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,23 +67,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -104,119 +84,42 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oka1da.songsuite.data.Chords
 import com.oka1da.songsuite.data.Song
 import com.oka1da.songsuite.data.SongDraft
-import kotlinx.coroutines.launch
 
 private val KEYS = listOf(
     "C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B",
     "Cm", "C#m", "Dm", "D#m", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "A#m", "Bbm", "Bm",
 )
 
-private val SECTION_PRESETS = listOf(
-    "[Intro]",
-    "[Primeira Parte]",
-    "[Pré-Refrão]",
-    "[Refrão]",
-    "[Segunda Parte]",
-    "[Ponte]",
-    "[Solo]",
-    "[Final]",
-)
-
 private val SECTION_LINE = Regex("""^\s*\[[^\]]+]\s*$""")
 private val TOKEN_REGEX = Regex("""\S+""")
 private val EDITOR_BLUE = Color(0xFF38BDF8)
+private const val LINE_SENTINEL = "\u200B"
 
-private data class ChordSpan(val start: Int, val end: Int, val token: String)
-private data class ChordTarget(val lineIndex: Int, val col: Int)
+private data class ChordSelection(
+    val lineIndex: Int,
+    val colStart: Int,
+    val colEnd: Int,
+    val token: String,
+)
+
+private data class ChordTarget(
+    val lineIndex: Int,
+    val col: Int,
+)
 
 private fun isChordAreaLine(line: String): Boolean =
     Chords.isChordLine(line) || (line.isNotEmpty() && line.all { it == ' ' })
-
-private fun lineRangeAt(content: String, lineIndex: Int): IntRange {
-    var start = 0
-    var current = 0
-    while (current < lineIndex && start <= content.length) {
-        val nextNl = content.indexOf('\n', start)
-        if (nextNl < 0) {
-            start = content.length
-            break
-        }
-        start = nextNl + 1
-        current++
-    }
-    val end = content.indexOf('\n', start).let { if (it < 0) content.length else it }
-    return start..end
-}
-
-private fun findChordAt(content: String, cursor: Int, allowEndEdge: Boolean = true): ChordSpan? {
-    if (content.isEmpty()) return null
-    val safe = cursor.coerceIn(0, content.length)
-    val lineStart = content.lastIndexOf('\n', (safe - 1).coerceAtLeast(0))
-        .let { if (it < 0 || safe == 0) 0 else it + 1 }
-    val lineEnd = content.indexOf('\n', safe).let { if (it < 0) content.length else it }
-    val line = content.substring(lineStart, lineEnd)
-    if (!Chords.isChordLine(line)) return null
-    val rel = safe - lineStart
-    for (m in TOKEN_REGEX.findAll(line)) {
-        val maxRel = if (allowEndEdge) m.range.last + 1 else m.range.last
-        if (rel in m.range.first..maxRel && Chords.isChord(m.value)) {
-            return ChordSpan(lineStart + m.range.first, lineStart + m.range.last + 1, m.value)
-        }
-    }
-    return null
-}
-
-private class ChordEditorTransformation(
-    private val lyricColor: Color,
-    private val focusedChord: TextRange?,
-) : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val highlighted = buildAnnotatedString {
-            val lines = text.text.split('\n')
-            lines.forEachIndexed { index, line ->
-                if (index > 0) append('\n')
-                when {
-                    SECTION_LINE.matches(line) -> {
-                        withStyle(SpanStyle(color = EDITOR_BLUE, fontWeight = FontWeight.Bold)) { append(line) }
-                    }
-                    Chords.isChordLine(line) -> {
-                        withStyle(SpanStyle(color = HIGHLIGHT_ORANGE, fontWeight = FontWeight.Bold)) { append(line) }
-                    }
-                    else -> {
-                        withStyle(SpanStyle(color = lyricColor)) { append(line) }
-                    }
-                }
-            }
-            if (focusedChord != null) {
-                val s = focusedChord.start.coerceIn(0, text.text.length)
-                val e = focusedChord.end.coerceIn(s, text.text.length)
-                if (e > s) {
-                    addStyle(
-                        SpanStyle(
-                            background = HIGHLIGHT_ORANGE.copy(alpha = 0.25f),
-                            color = HIGHLIGHT_ORANGE,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        s,
-                        e,
-                    )
-                }
-            }
-        }
-        return TransformedText(highlighted, OffsetMapping.Identity)
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -236,38 +139,47 @@ fun SongEditorScreen(
     var notes by rememberSaveable { mutableStateOf(initial.notes) }
     var duration by rememberSaveable { mutableStateOf(initial.duration) }
     var refUrl by rememberSaveable { mutableStateOf(initial.refUrl) }
-    var fieldState by remember { mutableStateOf(TextFieldValue(initial.content)) }
-    val content = fieldState.text
-    val selectionStart = fieldState.selection.start
-    val selectionEnd = fieldState.selection.end
+    var content by rememberSaveable { mutableStateOf(initial.content) }
+
     var editorFontSize by rememberSaveable { mutableIntStateOf(16) }
     var transposeOffset by rememberSaveable { mutableIntStateOf(0) }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
-    var editorFocused by remember { mutableStateOf(false) }
-    var chordMode by remember { mutableStateOf(false) }
+
+    var selectedChord by remember { mutableStateOf<ChordSelection?>(null) }
     var chordTarget by remember { mutableStateOf<ChordTarget?>(null) }
-    var customChordPrompt by remember { mutableStateOf<ChordTarget?>(null) }
-    var customChordText by remember { mutableStateOf("") }
-    var tappedPastLineEnd by remember { mutableStateOf(false) }
-    var lastTapLocalX by remember { mutableStateOf<Float?>(null) }
     var chordBalloonOpen by remember { mutableStateOf(false) }
-    var replacingChord by remember { mutableStateOf<ChordSpan?>(null) }
-    var simplifyingChord by remember { mutableStateOf<ChordSpan?>(null) }
+    var replacingChord by remember { mutableStateOf<ChordSelection?>(null) }
+    var simplifyingChord by remember { mutableStateOf<ChordSelection?>(null) }
+    var customChordPromptTarget by remember { mutableStateOf<ChordTarget?>(null) }
+    var customChordPromptReplace by remember { mutableStateOf<ChordSelection?>(null) }
+    var customChordText by remember { mutableStateOf("") }
+
+    var focusedTextLineIndex by remember { mutableStateOf<Int?>(null) }
+    var pendingFocus by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     val undoStack = remember { mutableStateListOf<String>() }
     val redoStack = remember { mutableStateListOf<String>() }
-    val editorFocus = remember { FocusRequester() }
+    val lineTops = remember { mutableStateMapOf<Int, Float>() }
+
+    val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val bringIntoView = remember { BringIntoViewRequester() }
     val vScroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var fieldOffsetInViewport by remember { mutableStateOf(0f to 0f) }
     val density = LocalDensity.current
     val imeBottom = WindowInsets.ime.getBottom(density)
+    val textMeasurer = rememberTextMeasurer()
+
+    val lines = remember(content) { content.split('\n') }
+
+    fun dismissChordOverlays() {
+        selectedChord = null
+        chordTarget = null
+        chordBalloonOpen = false
+        replacingChord = null
+    }
 
     val draft = SongDraft(title, artist, style, key, tuning, bpm, notes, duration, refUrl, content)
     val close = { if (draft == initial) onClose() else confirmDiscard = true }
@@ -275,36 +187,35 @@ fun SongEditorScreen(
         when {
             previewMode -> previewMode = false
             showDetails -> showDetails = false
+            chordBalloonOpen || replacingChord != null -> {
+                chordBalloonOpen = false
+                replacingChord = null
+            }
+            selectedChord != null || chordTarget != null -> dismissChordOverlays()
             else -> close()
         }
     }
 
-    fun applyContentChange(next: String, cursor: Int? = null, recordUndo: Boolean = true) {
-        if (next == content) {
-            if (cursor != null) {
-                val safe = cursor.coerceIn(0, next.length)
-                fieldState = fieldState.copy(selection = TextRange(safe))
-            }
-            return
-        }
+    fun applyContentChange(next: String, recordUndo: Boolean = true) {
+        if (next == content) return
         if (recordUndo) {
             undoStack.add(content)
             if (undoStack.size > 40) undoStack.removeAt(0)
             redoStack.clear()
         }
-        val targetCursor = (cursor ?: selectionStart).coerceIn(0, next.length)
-        fieldState = TextFieldValue(next, TextRange(targetCursor))
+        content = next
     }
 
-    fun insertAtCursor(snippet: String) {
-        val start = selectionStart.coerceIn(0, content.length)
-        val end = selectionEnd.coerceIn(start, content.length)
-        val next = content.substring(0, start) + snippet + content.substring(end)
-        applyContentChange(next, start + snippet.length)
+    fun updateLine(lineIndex: Int, newLine: String, recordUndo: Boolean = true) {
+        val mutable = lines.toMutableList()
+        if (lineIndex !in mutable.indices) return
+        mutable[lineIndex] = newLine
+        applyContentChange(mutable.joinToString("\n"), recordUndo)
     }
 
     fun transpose(semitones: Int) {
         if (semitones == 0) return
+        dismissChordOverlays()
         applyContentChange(Chords.transpose(content, semitones, key))
         key = Chords.transposeKey(key, semitones)
         transposeOffset += semitones
@@ -313,65 +224,35 @@ fun SongEditorScreen(
     fun undo() {
         val prev = undoStack.removeLastOrNull() ?: return
         redoStack.add(content)
-        val pos = prev.length.coerceAtMost(selectionStart)
-        fieldState = TextFieldValue(prev, TextRange(pos))
+        content = prev
+        // Se um acorde estava selecionado, tenta revalidar na mesma linha
+        val sel = selectedChord
+        if (sel != null) {
+            val prevLines = prev.split('\n')
+            val line = prevLines.getOrNull(sel.lineIndex)
+            val refreshed = line?.let { l ->
+                TOKEN_REGEX.findAll(l).firstOrNull { it.value == sel.token }?.let { m ->
+                    ChordSelection(sel.lineIndex, m.range.first, m.range.last + 1, m.value)
+                }
+            }
+            selectedChord = refreshed
+        }
     }
 
     fun redo() {
         val next = redoStack.removeLastOrNull() ?: return
         undoStack.add(content)
-        val pos = next.length.coerceAtMost(selectionStart)
-        fieldState = TextFieldValue(next, TextRange(pos))
-    }
-
-    LaunchedEffect(selectionEnd, imeBottom, textLayout) {
-        val layout = textLayout ?: return@LaunchedEffect
-        val safePos = selectionEnd.coerceIn(0, content.length)
-        val rect = layout.getCursorRect(safePos)
-        val topMarginPx = with(density) { 72.dp.toPx() }
-        val bottomMarginPx = with(density) { 96.dp.toPx() }
-        bringIntoView.bringIntoView(
-            Rect(
-                left = rect.left,
-                top = (rect.top - topMarginPx).coerceAtLeast(0f),
-                right = rect.right + with(density) { 24.dp.toPx() },
-                bottom = rect.bottom + bottomMarginPx,
-            ),
-        )
+        content = next
+        dismissChordOverlays()
     }
 
     val usedChords = remember(content, key) {
         val fromSong = Chords.extractChords(content, limit = 14)
         if (fromSong.isNotEmpty()) fromSong else listOf(key, "C", "D", "Em", "F", "G", "Am").distinct()
     }
-    val lineAtCursor = remember(content, selectionStart) {
-        val safe = selectionStart.coerceIn(0, content.length)
-        val start = content.lastIndexOf('\n', (safe - 1).coerceAtLeast(0))
-            .let { if (it < 0 || safe == 0) 0 else it + 1 }
-        val end = content.indexOf('\n', safe).let { if (it < 0) content.length else it }
-        content.substring(start, end)
-    }
-    val onChordLine = Chords.isChordLine(lineAtCursor)
-    val clickedChord = remember(content, selectionStart, onChordLine, tappedPastLineEnd) {
-        if (onChordLine) findChordAt(content, selectionStart, allowEndEdge = !tappedPastLineEnd) else null
-    }
-    LaunchedEffect(onChordLine, clickedChord, editorFocused, chordTarget) {
-        if ((!onChordLine && chordTarget == null) || !editorFocused) {
-            chordBalloonOpen = false
-            replacingChord = null
-            chordTarget = null
-        }
-        if (clickedChord == null && chordTarget == null) {
-            replacingChord = null
-            chordMode = false
-        }
-    }
 
     fun insertChordAtTarget(target: ChordTarget, chord: String) {
-        val range = lineRangeAt(content, target.lineIndex)
-        val lineStart = range.first
-        val lineEnd = range.last
-        val lineText = content.substring(lineStart, lineEnd)
+        val lineText = lines.getOrNull(target.lineIndex) ?: return
         val nextLine = if (target.col >= lineText.length) {
             lineText + " ".repeat(target.col - lineText.length) + chord
         } else {
@@ -385,73 +266,91 @@ fun SongEditorScreen(
             }
             lineText.substring(0, target.col) + chord + suffix
         }
-        val next = content.substring(0, lineStart) + nextLine + content.substring(lineEnd)
-        applyContentChange(next, lineStart + target.col + chord.length)
-        chordTarget = null
-        chordBalloonOpen = false
-        chordMode = false
+        updateLine(target.lineIndex, nextLine)
+        dismissChordOverlays()
     }
 
-    fun moveChordSpan(span: ChordSpan, delta: Int) {
-        val lineStart = content.lastIndexOf('\n', (span.start - 1).coerceAtLeast(0))
-            .let { if (it < 0 || span.start == 0) 0 else it + 1 }
-        val lineEnd = content.indexOf('\n', span.end).let { if (it < 0) content.length else it }
+    fun moveChordSelection(sel: ChordSelection, delta: Int, maxCols: Int) {
+        val line = lines.getOrNull(sel.lineIndex) ?: return
+        if (sel.colStart < 0 || sel.colEnd > line.length) return
         if (delta < 0) {
-            if (span.start <= lineStart || content[span.start - 1] != ' ') return
-            val next = buildString {
-                append(content, 0, span.start - 1)
-                append(span.token)
-                if (span.end < lineEnd) append(' ')
-                append(content, span.end, content.length)
+            if (sel.colStart <= 0 || line[sel.colStart - 1] != ' ') return
+            val nextLine = buildString {
+                append(line, 0, sel.colStart - 1)
+                append(sel.token)
+                if (sel.colEnd < line.length) append(' ')
+                append(line, sel.colEnd, line.length)
             }
-            applyContentChange(next, span.start - 1)
+            updateLine(sel.lineIndex, nextLine)
+            selectedChord = sel.copy(colStart = sel.colStart - 1, colEnd = sel.colEnd - 1)
         } else {
-            val hasTrailingSpace = span.end < lineEnd && content[span.end] == ' '
-            val next = buildString {
-                append(content, 0, span.start)
+            if (sel.colEnd >= maxCols) return
+            val hasTrailingSpace = sel.colEnd < line.length && line[sel.colEnd] == ' '
+            val nextLine = buildString {
+                append(line, 0, sel.colStart)
                 append(' ')
-                append(span.token)
-                val afterStart = if (hasTrailingSpace) span.end + 1 else span.end
-                append(content, afterStart, content.length)
+                append(sel.token)
+                val afterStart = if (hasTrailingSpace) sel.colEnd + 1 else sel.colEnd
+                append(line, afterStart, line.length)
             }
-            applyContentChange(next, span.start + 1)
+            updateLine(sel.lineIndex, nextLine)
+            selectedChord = sel.copy(colStart = sel.colStart + 1, colEnd = sel.colEnd + 1)
         }
     }
 
-    fun replaceChordSpan(span: ChordSpan, newChord: String) {
-        val next = content.substring(0, span.start) + newChord + content.substring(span.end)
-        applyContentChange(next, span.start + newChord.length)
+    fun replaceChordSelection(sel: ChordSelection, newChord: String) {
+        val line = lines.getOrNull(sel.lineIndex) ?: return
+        if (sel.colStart < 0 || sel.colEnd > line.length) return
+        val after = line.substring(sel.colEnd)
+        val diff = newChord.length - sel.token.length
+        val adjustedAfter = when {
+            diff < 0 && after.isNotBlank() -> " ".repeat(-diff) + after
+            diff > 0 -> {
+                val removableSpaces = after.takeWhile { it == ' ' }.length
+                val remove = diff.coerceAtMost((removableSpaces - 1).coerceAtLeast(0))
+                after.substring(remove)
+            }
+            else -> after
+        }
+        val nextLine = line.substring(0, sel.colStart) + newChord + adjustedAfter
+        updateLine(sel.lineIndex, nextLine)
+        replacingChord = null
+        selectedChord = null
     }
 
-    fun deleteChordSpan(span: ChordSpan) {
-        val lineStart = content.lastIndexOf('\n', (span.start - 1).coerceAtLeast(0))
-            .let { if (it < 0 || span.start == 0) 0 else it + 1 }
-        val lineEnd = content.indexOf('\n', span.end).let { if (it < 0) content.length else it }
-        val hasMoreAfter = span.end < lineEnd && content.substring(span.end, lineEnd).isNotBlank()
-        val hasBefore = content.substring(lineStart, span.start).isNotBlank()
-        val next = when {
-            hasMoreAfter -> {
-                // Mantém espaços para não deslocar os próximos acordes e virar campo clicável
-                content.substring(0, span.start) + " ".repeat(span.token.length) + content.substring(span.end)
-            }
-            hasBefore -> {
-                val trimStart = content.substring(lineStart, span.start).trimEnd().length + lineStart
-                content.substring(0, trimStart) + content.substring(span.end)
-            }
-            else -> {
-                // Último acorde da linha vira espaço para manter a linha de campos visível e clicável
-                content.substring(0, lineStart) + " " + content.substring(lineEnd)
-            }
+    fun deleteChordSelection(sel: ChordSelection) {
+        val line = lines.getOrNull(sel.lineIndex) ?: return
+        if (sel.colStart < 0 || sel.colEnd > line.length) return
+        val hasMoreAfter = sel.colEnd < line.length && line.substring(sel.colEnd).isNotBlank()
+        val hasBefore = line.substring(0, sel.colStart).isNotBlank()
+        val nextLine = when {
+            hasMoreAfter -> line.substring(0, sel.colStart) + " ".repeat(sel.token.length) + line.substring(sel.colEnd)
+            hasBefore -> line.substring(0, sel.colStart).trimEnd()
+            else -> " "
         }
-        chordMode = false
-        applyContentChange(next, lineStart.coerceAtMost(next.length))
+        updateLine(sel.lineIndex, nextLine)
+        selectedChord = null
     }
+
     val lyricColor = MaterialTheme.colorScheme.onSurface
-    val focusedChordRange = if (editorFocused && clickedChord != null) {
-        TextRange(clickedChord.start, clickedChord.end)
-    } else null
-    val visualTransformation = remember(lyricColor, focusedChordRange) {
-        ChordEditorTransformation(lyricColor, focusedChordRange)
+    val editorTextStyle = remember(editorFontSize, lyricColor) {
+        TextStyle(
+            color = lyricColor,
+            fontFamily = FontFamily.Monospace,
+            fontSize = editorFontSize.sp,
+            lineHeight = (editorFontSize * 1.5f).sp,
+        )
+    }
+    val lineHeightDp = with(density) { (editorFontSize * 1.5f).sp.toDp() }
+    val charWidthPx = remember(editorFontSize, density) {
+        val measured = textMeasurer.measure(
+            text = "MMMMMMMMMM",
+            style = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = editorFontSize.sp,
+            ),
+        )
+        (measured.size.width / 10f).coerceAtLeast(with(density) { (editorFontSize * 0.6f).sp.toPx() })
     }
 
     Scaffold(
@@ -492,7 +391,12 @@ fun SongEditorScreen(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    IconButton(onClick = { previewMode = !previewMode }) {
+                    IconButton(onClick = {
+                        dismissChordOverlays()
+                        focusManager.clearFocus(force = true)
+                        keyboard?.hide()
+                        previewMode = !previewMode
+                    }) {
                         Icon(
                             AppIcons.Eye,
                             contentDescription = if (previewMode) "Voltar ao editor" else "Visualizar cifra",
@@ -552,12 +456,12 @@ fun SongEditorScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Text(
                     buildAnnotatedString {
-                        content.split('\n').forEachIndexed { idx, line ->
+                        lines.forEachIndexed { idx, line ->
                             if (idx > 0) append('\n')
                             when {
                                 SECTION_LINE.matches(line) -> withStyle(SpanStyle(color = EDITOR_BLUE, fontWeight = FontWeight.Bold)) { append(line) }
@@ -572,218 +476,155 @@ fun SongEditorScreen(
                 )
             }
         } else {
-            // Tela cheia clicável: na área de acordes a linha inteira horizontalmente aceita toque sem cursor e sem teclado
-            val currentContent by rememberUpdatedState(content)
-            val currentLayout by rememberUpdatedState(textLayout)
-            val currentFieldOffset by rememberUpdatedState(fieldOffsetInViewport)
-            val edgeSlopPx = with(density) { 8.dp.toPx() }
-            val touchSlopPx = with(density) { 12.dp.toPx() }
-            val fallbackCharWidthPx = with(density) { (editorFontSize * 0.6f).sp.toPx().coerceAtLeast(6f) }
-            fun measureCharWidth(layout: TextLayoutResult): Float {
-                for (i in 0 until layout.lineCount) {
-                    val s = layout.getLineStart(i)
-                    val e = layout.getLineEnd(i, visibleEnd = true)
-                    if (e - s >= 1) {
-                        val w = kotlin.math.abs(layout.getHorizontalPosition(s + 1, true) - layout.getHorizontalPosition(s, true))
-                        if (w > 2f) return w
-                    }
-                }
-                return fallbackCharWidthPx
-            }
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                val minAreaHeight = (maxHeight - 28.dp).coerceAtLeast(240.dp)
-                val minFieldWidth = (maxWidth - 24.dp).coerceAtMost(340.dp)
-                val maxEditorWidthPx = with(density) { (maxWidth - 24.dp).toPx().coerceAtLeast(1f) }
-                val currentCharWidthPx by rememberUpdatedState(textLayout?.let(::measureCharWidth) ?: fallbackCharWidthPx)
-                val currentMaxCols by rememberUpdatedState((maxEditorWidthPx / currentCharWidthPx).toInt().coerceAtLeast(24))
+                val hPadDp = 16.dp
+                val vPadDp = 14.dp
+                val hPadPx = with(density) { hPadDp.toPx() }
+                val vPadPx = with(density) { vPadDp.toPx() }
+                val minAreaHeight = (maxHeight - vPadDp * 2).coerceAtLeast(240.dp)
+                val usableWidthPx = with(density) { (maxWidth - hPadDp * 2).toPx().coerceAtLeast(1f) }
+                val maxCols = (usableWidthPx / charWidthPx).toInt().coerceAtLeast(24)
+                val maxW = with(density) { maxWidth.roundToPx() }
+
                 Box(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(vScroll)
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                        .pointerInput(lines.size) {
+                            detectTapGestures {
+                                dismissChordOverlays()
+                                val lastIdx = lines.lastIndex
+                                if (lastIdx >= 0 && !isChordAreaLine(lines[lastIdx])) {
+                                    pendingFocus = lastIdx to lines[lastIdx].length
+                                } else {
+                                    focusManager.clearFocus(force = true)
+                                    keyboard?.hide()
+                                }
+                            }
+                        }
+                        .padding(horizontal = hPadDp, vertical = vPadDp),
                 ) {
-                    Box(
+                    Column(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = minAreaHeight)
-                            .pointerInput(Unit) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                    val up = waitForUpOrCancellation(pass = PointerEventPass.Initial) ?: return@awaitEachGesture
-                                    val moved = kotlin.math.hypot(
-                                        (up.position.x - down.position.x).toDouble(),
-                                        (up.position.y - down.position.y).toDouble(),
-                                    )
-                                    if (moved > touchSlopPx) return@awaitEachGesture
-                                    val tap = up.position
-                                    val layout = currentLayout ?: run {
-                                        chordMode = false
-                                        chordTarget = null
-                                        editorFocus.requestFocus()
-                                        keyboard?.show()
-                                        return@awaitEachGesture
-                                    }
-                                    val localX = tap.x - currentFieldOffset.first
-                                    val localY = tap.y - currentFieldOffset.second
-                                    val insideVertical = localY >= 0f && localY <= layout.size.height.toFloat()
-                                    val visualLine = layout.getLineForVerticalPosition(localY.coerceAtLeast(0f))
-                                    val visualLineStart = layout.getLineStart(visualLine).coerceIn(0, currentContent.length)
-                                    val logicalLineIdx = currentContent.take(visualLineStart).count { it == '\n' }
-                                    val logicalRange = lineRangeAt(currentContent, logicalLineIdx)
-                                    val logicalLineText = currentContent.substring(logicalRange.first, logicalRange.last)
-
-                                    if (insideVertical && isChordAreaLine(logicalLineText)) {
-                                        up.consume()
-                                        val col = ((localX - layout.getLineLeft(visualLine)) / currentCharWidthPx)
-                                            .toInt()
-                                            .coerceIn(0, currentMaxCols)
-                                        val tappedChord = TOKEN_REGEX.findAll(logicalLineText)
-                                            .firstOrNull { Chords.isChord(it.value) && col in it.range }
-                                            ?.let {
-                                                ChordSpan(
-                                                    logicalRange.first + it.range.first,
-                                                    logicalRange.first + it.range.last + 1,
-                                                    it.value,
-                                                )
-                                            }
-                                        chordMode = true
-                                        editorFocused = true
-                                        editorFocus.requestFocus()
-                                        keyboard?.hide()
-                                        if (tappedChord != null) {
-                                            chordTarget = null
-                                            chordBalloonOpen = false
-                                            replacingChord = null
-                                            fieldState = fieldState.copy(selection = TextRange(tappedChord.start))
-                                        } else {
-                                            chordTarget = ChordTarget(logicalLineIdx, col)
-                                            chordBalloonOpen = false
-                                            replacingChord = null
-                                            fieldState = fieldState.copy(selection = TextRange(logicalRange.first))
-                                        }
-                                        return@awaitEachGesture
-                                    }
-
-                                    // Toque em letra/seção: edição de texto normal com cursor e teclado
-                                    chordMode = false
-                                    chordTarget = null
-                                    chordBalloonOpen = false
-                                    replacingChord = null
-                                    val clampedX = localX.coerceAtLeast(0f)
-                                    val clampedY = localY.coerceAtLeast(0f)
-                                    val pastEnd = clampedX > layout.getLineRight(visualLine) + edgeSlopPx
-                                    val outsideField = tap.x < currentFieldOffset.first ||
-                                        tap.x > currentFieldOffset.first + layout.size.width ||
-                                        tap.y > currentFieldOffset.second + layout.size.height
-                                    if (pastEnd || outsideField) {
-                                        val rawOffset = when {
-                                            pastEnd -> layout.getLineEnd(visualLine, visibleEnd = true)
-                                            clampedX < layout.getLineLeft(visualLine) -> layout.getLineStart(visualLine)
-                                            else -> layout.getOffsetForPosition(Offset(clampedX, clampedY))
-                                        }.coerceIn(0, currentContent.length)
-                                        editorFocus.requestFocus()
-                                        keyboard?.show()
-                                        fieldState = fieldState.copy(selection = TextRange(rawOffset))
-                                    }
-                                }
-                            },
-                        contentAlignment = Alignment.TopCenter,
+                            .heightIn(min = minAreaHeight),
                     ) {
-                        val hideCursor = chordMode || chordTarget != null || (editorFocused && (clickedChord != null || chordBalloonOpen || replacingChord != null))
-                        val selectionColors = remember(hideCursor) {
-                            if (hideCursor) {
-                                TextSelectionColors(handleColor = Color.Transparent, backgroundColor = Color.Transparent)
+                        lines.forEachIndexed { index, lineText ->
+                            val isChordRow = isChordAreaLine(lineText) && focusedTextLineIndex != index
+                            if (isChordRow) {
+                                ChordAreaRow(
+                                    lineIndex = index,
+                                    lineText = lineText,
+                                    selectedChord = selectedChord?.takeIf { it.lineIndex == index },
+                                    textStyle = editorTextStyle,
+                                    lineHeightDp = lineHeightDp,
+                                    charWidthPx = charWidthPx,
+                                    maxCols = maxCols,
+                                    onPositioned = { topY -> lineTops[index] = topY },
+                                    onTapChord = { chord ->
+                                        focusManager.clearFocus(force = true)
+                                        keyboard?.hide()
+                                        focusedTextLineIndex = null
+                                        selectedChord = chord
+                                        chordTarget = null
+                                        chordBalloonOpen = false
+                                        replacingChord = null
+                                    },
+                                    onTapEmpty = { col ->
+                                        focusManager.clearFocus(force = true)
+                                        keyboard?.hide()
+                                        focusedTextLineIndex = null
+                                        selectedChord = null
+                                        chordTarget = ChordTarget(index, col)
+                                        chordBalloonOpen = false
+                                        replacingChord = null
+                                    },
+                                )
                             } else {
-                                TextSelectionColors(
-                                    handleColor = HIGHLIGHT_ORANGE,
-                                    backgroundColor = HIGHLIGHT_ORANGE.copy(alpha = 0.25f),
+                                TextAreaRow(
+                                    lineIndex = index,
+                                    lineText = lineText,
+                                    isOnlyEmptyLine = lines.size == 1 && lineText.isEmpty(),
+                                    textStyle = editorTextStyle,
+                                    lyricColor = lyricColor,
+                                    lineHeightDp = lineHeightDp,
+                                    imeBottom = imeBottom,
+                                    pendingFocusCol = pendingFocus?.takeIf { it.first == index }?.second,
+                                    onPendingFocusConsumed = { pendingFocus = null },
+                                    onPositioned = { topY -> lineTops[index] = topY },
+                                    onFocusChanged = { focused ->
+                                        if (focused) {
+                                            focusedTextLineIndex = index
+                                            dismissChordOverlays()
+                                        } else if (focusedTextLineIndex == index) {
+                                            focusedTextLineIndex = null
+                                        }
+                                    },
+                                    onTextChange = { updated ->
+                                        if ('\n' in updated) {
+                                            val parts = updated.split('\n')
+                                            val mutable = lines.toMutableList()
+                                            mutable.removeAt(index)
+                                            mutable.addAll(index, parts)
+                                            applyContentChange(mutable.joinToString("\n"))
+                                            pendingFocus = (index + parts.lastIndex) to parts.last().length
+                                        } else {
+                                            updateLine(index, updated)
+                                        }
+                                    },
+                                    onBackspaceAtStart = {
+                                        if (index > 0) {
+                                            val mutable = lines.toMutableList()
+                                            val prevLine = mutable[index - 1]
+                                            if (lineText.isEmpty()) {
+                                                mutable.removeAt(index)
+                                                applyContentChange(mutable.joinToString("\n"))
+                                                if (!isChordAreaLine(prevLine)) {
+                                                    pendingFocus = (index - 1) to prevLine.length
+                                                } else {
+                                                    focusManager.clearFocus(force = true)
+                                                    keyboard?.hide()
+                                                }
+                                            } else if (!isChordAreaLine(prevLine)) {
+                                                val joinCol = prevLine.length
+                                                mutable[index - 1] = prevLine + lineText
+                                                mutable.removeAt(index)
+                                                applyContentChange(mutable.joinToString("\n"))
+                                                pendingFocus = (index - 1) to joinCol
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         }
-                        CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
-                            BasicTextField(
-                                value = fieldState,
-                                readOnly = chordMode || chordTarget != null,
-                                onValueChange = { updated ->
-                                    val prevText = fieldState.text
-                                    if (updated.text != prevText) {
-                                        tappedPastLineEnd = false
-                                        lastTapLocalX = null
-                                        undoStack.add(prevText)
-                                        if (undoStack.size > 40) undoStack.removeAt(0)
-                                        redoStack.clear()
-                                    } else if (updated.selection != fieldState.selection) {
-                                        val layout = currentLayout
-                                        val tapX = lastTapLocalX
-                                        if (layout != null && tapX != null) {
-                                            val line = layout.getLineForOffset(updated.selection.start.coerceIn(0, updated.text.length))
-                                            tappedPastLineEnd = tapX > layout.getLineRight(line) + edgeSlopPx
-                                        } else {
-                                            tappedPastLineEnd = false
-                                        }
-                                    }
-                                    fieldState = updated
-                                },
-                                onTextLayout = { textLayout = it },
-                                modifier = Modifier
-                                    .widthIn(min = minFieldWidth)
-                                    .heightIn(min = minAreaHeight)
-                                    .onGloballyPositioned { coords ->
-                                        val pos = coords.positionInParent()
-                                        fieldOffsetInViewport = pos.x to pos.y
-                                    }
-                                    .onFocusChanged { editorFocused = it.isFocused }
-                                    .focusRequester(editorFocus)
-                                    .bringIntoViewRequester(bringIntoView),
-                                textStyle = TextStyle(
-                                    color = lyricColor,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = editorFontSize.sp,
-                                    lineHeight = (editorFontSize * 1.5f).sp,
-                                ),
-                                visualTransformation = visualTransformation,
-                                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                                cursorBrush = SolidColor(if (hideCursor) Color.Transparent else HIGHLIGHT_ORANGE),
-                                decorationBox = { field ->
-                                    if (content.isEmpty()) {
-                                        Text(
-                                            "Cole ou digite a cifra aqui...\nUse [Refrão], [Intro] para separar seções.",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = editorFontSize.sp,
-                                            lineHeight = (editorFontSize * 1.5f).sp,
-                                        )
-                                    }
-                                    field()
-                                },
-                            )
-                        }
                     }
                 }
 
-                val cursorRect = textLayout?.getCursorRect(selectionStart.coerceIn(0, content.length))
+                // Overlays flutuantes da área de acordes (barra de ações, botão + ou balão de acordes)
+                val activeSel = selectedChord
                 val activeTarget = chordTarget
-                val targetAnchor = activeTarget?.let { target ->
-                    textLayout?.let { layout ->
-                        val off = lineRangeAt(content, target.lineIndex).first.coerceIn(0, content.length)
-                        val vLine = layout.getLineForOffset(off)
-                        val padPx = with(density) { 14.dp.toPx() }
-                        val y = (fieldOffsetInViewport.second + padPx + layout.getLineTop(vLine) - vScroll.value).toInt()
-                        val x = (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + layout.getLineLeft(vLine) + target.col * currentCharWidthPx).toInt()
-                        x to y
+                val activeLineIdx = replacingChord?.lineIndex ?: activeSel?.lineIndex ?: activeTarget?.lineIndex
+                val rowTop = activeLineIdx?.let { lineTops[it] }
+
+                if (activeLineIdx != null && rowTop != null) {
+                    val anchorScreenY = (vPadPx + rowTop - vScroll.value).toInt()
+                    val anchorScreenX = when {
+                        replacingChord != null -> {
+                            val r = replacingChord!!
+                            (hPadPx + ((r.colStart + r.colEnd) / 2f) * charWidthPx).toInt()
+                        }
+                        activeSel != null -> {
+                            (hPadPx + ((activeSel.colStart + activeSel.colEnd) / 2f) * charWidthPx).toInt()
+                        }
+                        activeTarget != null -> {
+                            (hPadPx + activeTarget.col * charWidthPx).toInt()
+                        }
+                        else -> hPadPx.toInt()
                     }
-                }
-                if (editorFocused && ((activeTarget != null && targetAnchor != null) || (onChordLine && cursorRect != null))) {
-                    val padPx = with(density) { 14.dp.toPx() }
-                    val anchorScreenY = targetAnchor?.second
-                        ?: (fieldOffsetInViewport.second + padPx + (cursorRect?.top ?: 0f) - vScroll.value).toInt()
-                    val anchorScreenX = targetAnchor?.first
-                        ?: (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + (cursorRect?.left ?: 0f)).toInt()
-                    val maxW = with(density) { maxWidth.roundToPx() }
 
                     if (chordBalloonOpen || replacingChord != null) {
                         var balloonHeight by remember { mutableIntStateOf(with(density) { 86.dp.roundToPx() }) }
@@ -812,16 +653,8 @@ fun SongEditorScreen(
                                         modifier = Modifier.clip(CircleShape).clickable {
                                             val targetReplace = replacingChord
                                             when {
-                                                targetReplace != null -> {
-                                                    replaceChordSpan(targetReplace, chord)
-                                                    replacingChord = null
-                                                    chordMode = false
-                                                }
+                                                targetReplace != null -> replaceChordSelection(targetReplace, chord)
                                                 activeTarget != null -> insertChordAtTarget(activeTarget, chord)
-                                                else -> {
-                                                    insertAtCursor("$chord ")
-                                                    chordBalloonOpen = false
-                                                }
                                             }
                                         },
                                     ) {
@@ -834,34 +667,38 @@ fun SongEditorScreen(
                                         )
                                     }
                                 }
-                                if (activeTarget != null) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                                        modifier = Modifier.clip(CircleShape).clickable {
-                                            customChordText = ""
-                                            customChordPrompt = activeTarget
-                                        },
-                                    ) {
-                                        Text(
-                                            "+ Outro",
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            fontWeight = FontWeight.Medium,
-                                            fontSize = 13.sp,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                        )
-                                    }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    modifier = Modifier.clip(CircleShape).clickable {
+                                        customChordText = ""
+                                        if (replacingChord != null) {
+                                            customChordPromptReplace = replacingChord
+                                            customChordPromptTarget = null
+                                        } else if (activeTarget != null) {
+                                            customChordPromptTarget = activeTarget
+                                            customChordPromptReplace = null
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        "+ Outro",
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    )
                                 }
                             }
                         }
-                    } else if (clickedChord != null) {
+                    } else if (activeSel != null) {
                         var barWidth by remember { mutableIntStateOf(with(density) { 232.dp.roundToPx() }) }
                         var barHeight by remember { mutableIntStateOf(with(density) { 46.dp.roundToPx() }) }
                         val x = (anchorScreenX - barWidth / 2)
                             .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - barWidth - 12).coerceAtLeast(12))
                         val y = (anchorScreenY - barHeight - with(density) { 8.dp.roundToPx() }).coerceAtLeast(8)
-                        val simplified = Chords.simplify(clickedChord.token)
-                        val canSimplify = simplified != clickedChord.token
+                        val simplified = Chords.simplify(activeSel.token)
+                        val canSimplify = simplified != activeSel.token
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -879,10 +716,16 @@ fun SongEditorScreen(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                IconButton(onClick = { moveChordSpan(clickedChord, -1) }, modifier = Modifier.size(40.dp)) {
+                                IconButton(
+                                    onClick = { moveChordSelection(activeSel, -1, maxCols) },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
                                     Icon(AppIcons.ChevronLeft, contentDescription = "Mover para a esquerda", modifier = Modifier.size(22.dp))
                                 }
-                                IconButton(onClick = { moveChordSpan(clickedChord, 1) }, modifier = Modifier.size(40.dp)) {
+                                IconButton(
+                                    onClick = { moveChordSelection(activeSel, 1, maxCols) },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
                                     Icon(AppIcons.Chevron, contentDescription = "Mover para a direita", modifier = Modifier.size(22.dp))
                                 }
                                 if (undoStack.isNotEmpty()) {
@@ -890,15 +733,15 @@ fun SongEditorScreen(
                                         Icon(AppIcons.Undo, contentDescription = "Restaurar", modifier = Modifier.size(22.dp))
                                     }
                                 }
-                                IconButton(onClick = { replacingChord = clickedChord }, modifier = Modifier.size(40.dp)) {
+                                IconButton(onClick = { replacingChord = activeSel }, modifier = Modifier.size(40.dp)) {
                                     Icon(AppIcons.Swap, contentDescription = "Substituir acorde", modifier = Modifier.size(22.dp))
                                 }
                                 if (canSimplify) {
-                                    IconButton(onClick = { simplifyingChord = clickedChord }, modifier = Modifier.size(40.dp)) {
+                                    IconButton(onClick = { simplifyingChord = activeSel }, modifier = Modifier.size(40.dp)) {
                                         Icon(AppIcons.Simplify, contentDescription = "Simplificar acorde", modifier = Modifier.size(22.dp))
                                     }
                                 }
-                                IconButton(onClick = { deleteChordSpan(clickedChord) }, modifier = Modifier.size(40.dp)) {
+                                IconButton(onClick = { deleteChordSelection(activeSel) }, modifier = Modifier.size(40.dp)) {
                                     Icon(
                                         AppIcons.Trash,
                                         contentDescription = "Excluir acorde",
@@ -994,10 +837,14 @@ fun SongEditorScreen(
         }
     }
 
-    customChordPrompt?.let { target ->
+    if (customChordPromptTarget != null || customChordPromptReplace != null) {
+        val isReplace = customChordPromptReplace != null
         AlertDialog(
-            onDismissRequest = { customChordPrompt = null },
-            title = { Text("Inserir acorde") },
+            onDismissRequest = {
+                customChordPromptTarget = null
+                customChordPromptReplace = null
+            },
+            title = { Text(if (isReplace) "Substituir acorde" else "Inserir acorde") },
             text = {
                 OutlinedTextField(
                     value = customChordText,
@@ -1010,33 +857,45 @@ fun SongEditorScreen(
                 TextButton(
                     onClick = {
                         val clean = customChordText.trim()
-                        customChordPrompt = null
-                        if (clean.isNotEmpty()) insertChordAtTarget(target, clean)
+                        val t = customChordPromptTarget
+                        val r = customChordPromptReplace
+                        customChordPromptTarget = null
+                        customChordPromptReplace = null
+                        if (clean.isNotEmpty()) {
+                            when {
+                                r != null -> replaceChordSelection(r, clean)
+                                t != null -> insertChordAtTarget(t, clean)
+                            }
+                        }
                     },
                     enabled = customChordText.isNotBlank(),
-                ) { Text("Inserir") }
+                ) { Text(if (isReplace) "Substituir" else "Inserir") }
             },
             dismissButton = {
-                TextButton(onClick = { customChordPrompt = null }) { Text("Cancelar") }
+                TextButton(onClick = {
+                    customChordPromptTarget = null
+                    customChordPromptReplace = null
+                }) { Text("Cancelar") }
             },
         )
     }
 
-    simplifyingChord?.let { span ->
-        val simple = Chords.simplify(span.token)
+    simplifyingChord?.let { sel ->
+        val simple = Chords.simplify(sel.token)
         AlertDialog(
             onDismissRequest = { simplifyingChord = null },
-            title = { Text("Simplificar ${span.token} → $simple") },
+            title = { Text("Simplificar ${sel.token} → $simple") },
             text = { Text("Deseja simplificar apenas este acorde ou todas as ocorrências dele na cifra?") },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
                         simplifyingChord = null
-                        replaceChordSpan(span, simple)
+                        replaceChordSelection(sel, simple)
                     }) { Text("Apenas este") }
                     TextButton(onClick = {
                         simplifyingChord = null
-                        applyContentChange(Chords.simplifyAll(content, span.token))
+                        selectedChord = null
+                        applyContentChange(Chords.simplifyAll(content, sel.token))
                     }) { Text("Todos da cifra") }
                 }
             },
@@ -1053,6 +912,242 @@ fun SongEditorScreen(
         ConfirmDialog("Excluir cifra", "Deseja realmente excluir esta cifra?", "Excluir", onDelete) {
             confirmDelete = false
         }
+    }
+}
+
+/**
+ * Área 1 — Linha de acordes:
+ * Ocupa toda a largura horizontal, clicável do início ao fim.
+ * Nunca abre o teclado nem exibe cursor; acende o acorde clicado ou abre o ponto de inserção.
+ */
+@Composable
+private fun ChordAreaRow(
+    lineIndex: Int,
+    lineText: String,
+    selectedChord: ChordSelection?,
+    textStyle: TextStyle,
+    lineHeightDp: Dp,
+    charWidthPx: Float,
+    maxCols: Int,
+    onPositioned: (Float) -> Unit,
+    onTapChord: (ChordSelection) -> Unit,
+    onTapEmpty: (Int) -> Unit,
+) {
+    val currentLineText by rememberUpdatedState(lineText)
+    val currentCharWidth by rememberUpdatedState(charWidthPx)
+    val currentMaxCols by rememberUpdatedState(maxCols)
+    val hitMarginPx = with(LocalDensity.current) { 5.dp.toPx() }
+
+    val annotated = remember(lineText, selectedChord) {
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = HIGHLIGHT_ORANGE, fontWeight = FontWeight.Bold)) {
+                append(lineText)
+            }
+            if (selectedChord != null) {
+                val s = selectedChord.colStart.coerceIn(0, lineText.length)
+                val e = selectedChord.colEnd.coerceIn(s, lineText.length)
+                if (e > s) {
+                    addStyle(
+                        SpanStyle(
+                            background = HIGHLIGHT_ORANGE.copy(alpha = 0.28f),
+                            color = HIGHLIGHT_ORANGE,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        s,
+                        e,
+                    )
+                }
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = lineHeightDp)
+            .onGloballyPositioned { coords -> onPositioned(coords.positionInParent().y) }
+            .pointerInput(lineIndex) {
+                detectTapGestures { offset ->
+                    val text = currentLineText
+                    val cw = currentCharWidth
+                    val tapped = TOKEN_REGEX.findAll(text)
+                        .firstOrNull { m ->
+                            if (!Chords.isChord(m.value)) return@firstOrNull false
+                            val leftPx = m.range.first * cw - hitMarginPx
+                            val rightPx = (m.range.last + 1) * cw + hitMarginPx
+                            offset.x in leftPx..rightPx
+                        }
+                        ?.let { m ->
+                            ChordSelection(
+                                lineIndex = lineIndex,
+                                colStart = m.range.first,
+                                colEnd = m.range.last + 1,
+                                token = m.value,
+                            )
+                        }
+                    if (tapped != null) {
+                        onTapChord(tapped)
+                    } else {
+                        val col = (offset.x / cw).toInt().coerceIn(0, currentMaxCols)
+                        onTapEmpty(col)
+                    }
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = annotated,
+            style = textStyle,
+            softWrap = false,
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+        )
+    }
+}
+
+/**
+ * Área 2 — Linha de texto (letra ou seção):
+ * Ocupa toda a largura horizontal, clicável do início ao fim.
+ * Abre o cursor e o teclado normalmente para escrita e edição linha a linha.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TextAreaRow(
+    lineIndex: Int,
+    lineText: String,
+    isOnlyEmptyLine: Boolean,
+    textStyle: TextStyle,
+    lyricColor: Color,
+    lineHeightDp: Dp,
+    imeBottom: Int,
+    pendingFocusCol: Int?,
+    onPendingFocusConsumed: () -> Unit,
+    onPositioned: (Float) -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
+    onTextChange: (String) -> Unit,
+    onBackspaceAtStart: () -> Unit,
+) {
+    val useSentinel = lineIndex > 0
+    val prefix = if (useSentinel) LINE_SENTINEL else ""
+    val requester = remember { FocusRequester() }
+    val bringIntoView = remember { BringIntoViewRequester() }
+    val density = LocalDensity.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var isFocused by remember { mutableStateOf(false) }
+
+    var localTfv by remember(lineIndex, useSentinel) {
+        val full = prefix + lineText
+        mutableStateOf(TextFieldValue(full, TextRange(full.length)))
+    }
+
+    // Mantém sincronizado quando o texto muda externamente (undo/redo/transposição)
+    val strippedLocal = if (useSentinel) localTfv.text.removePrefix(LINE_SENTINEL) else localTfv.text
+    if (strippedLocal != lineText) {
+        val full = prefix + lineText
+        val clampedCursor = localTfv.selection.end.coerceIn(prefix.length, full.length)
+        localTfv = TextFieldValue(full, TextRange(clampedCursor))
+    }
+
+    LaunchedEffect(pendingFocusCol) {
+        if (pendingFocusCol != null) {
+            val full = prefix + lineText
+            val pos = (prefix.length + pendingFocusCol).coerceIn(prefix.length, full.length)
+            localTfv = TextFieldValue(full, TextRange(pos))
+            requester.requestFocus()
+            keyboard?.show()
+            onPendingFocusConsumed()
+        }
+    }
+
+    LaunchedEffect(isFocused, imeBottom) {
+        if (isFocused) {
+            val topMargin = with(density) { 72.dp.toPx() }
+            val bottomMargin = with(density) { 96.dp.toPx() }
+            val rowHeight = with(density) { lineHeightDp.toPx() }
+            bringIntoView.bringIntoView(
+                Rect(
+                    left = 0f,
+                    top = -topMargin,
+                    right = 1f,
+                    bottom = rowHeight + bottomMargin,
+                ),
+            )
+        }
+    }
+
+    val isSection = SECTION_LINE.matches(lineText)
+    val rowStyle = remember(textStyle, isSection, lyricColor) {
+        textStyle.copy(
+            color = if (isSection) EDITOR_BLUE else lyricColor,
+            fontWeight = if (isSection) FontWeight.Bold else FontWeight.Normal,
+        )
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = lineHeightDp)
+            .onGloballyPositioned { coords -> onPositioned(coords.positionInParent().y) }
+            .bringIntoViewRequester(bringIntoView),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicTextField(
+            value = localTfv,
+            onValueChange = { updated ->
+                if (useSentinel && !updated.text.startsWith(LINE_SENTINEL)) {
+                    // Backspace pressionado no início da linha
+                    val cleaned = updated.text.replace(LINE_SENTINEL, "")
+                    if (cleaned == lineText) {
+                        onBackspaceAtStart()
+                        return@BasicTextField
+                    }
+                    // Se o usuário selecionou tudo e substituiu/colou texto
+                    localTfv = TextFieldValue(LINE_SENTINEL + cleaned, TextRange(LINE_SENTINEL.length + updated.selection.end.coerceAtMost(cleaned.length)))
+                    onTextChange(cleaned)
+                    return@BasicTextField
+                }
+
+                val safeSel = if (useSentinel && updated.selection.collapsed && updated.selection.start == 0) {
+                    TextRange(1)
+                } else {
+                    updated.selection
+                }
+                val clean = if (useSentinel) updated.text.removePrefix(LINE_SENTINEL).replace(LINE_SENTINEL, "") else updated.text.replace(LINE_SENTINEL, "")
+                val normalizedText = prefix + clean
+                localTfv = updated.copy(
+                    text = normalizedText,
+                    selection = TextRange(
+                        safeSel.start.coerceIn(prefix.length, normalizedText.length),
+                        safeSel.end.coerceIn(prefix.length, normalizedText.length),
+                    ),
+                )
+                if (clean != lineText) {
+                    onTextChange(clean)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(requester)
+                .onFocusChanged { state ->
+                    isFocused = state.isFocused
+                    onFocusChanged(state.isFocused)
+                },
+            textStyle = rowStyle,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            cursorBrush = SolidColor(HIGHLIGHT_ORANGE),
+            decorationBox = { innerField ->
+                if (isOnlyEmptyLine) {
+                    Text(
+                        "Cole ou digite a cifra aqui...\nUse [Refrão], [Intro] para separar seções.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = textStyle.fontSize,
+                        lineHeight = textStyle.lineHeight,
+                    )
+                }
+                innerField()
+            },
+        )
     }
 }
 
