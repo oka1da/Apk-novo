@@ -1278,8 +1278,8 @@ private fun StackedRoundCovers(arts: List<String>) {
             }
         }
     }
-    val circleSize = 34.dp
-    val step = 21.dp
+    val circleSize = 26.dp
+    val step = 16.dp
     val ringColor = MaterialTheme.colorScheme.surfaceContainerHigh
     Box(Modifier.width(circleSize + step * (count - 1)).height(circleSize)) {
         for (i in 0 until count) {
@@ -1302,7 +1302,7 @@ private fun StackedRoundCovers(arts: List<String>) {
                             AppIcons.Note,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(12.dp),
                         )
                         if (activeUrl.isNotBlank()) {
                             AsyncImage(
@@ -1370,16 +1370,16 @@ private fun PlaylistGridCard(
                 if (songs.isNotEmpty()) {
                     Surface(
                         onClick = onPlay,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(11.dp),
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 AppIcons.Play,
                                 contentDescription = "Tocar ${playlist.name}",
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }

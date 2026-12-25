@@ -10,7 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -54,7 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -366,16 +365,6 @@ private fun PreviewAudioCard(coverUrl: String, previewUrl: String) {
     }
 }
 
-private fun Modifier.verticalLabelLayout(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = constraints.maxHeight))
-    layout(placeable.height, placeable.width) {
-        placeable.place(
-            x = -(placeable.width - placeable.height) / 2,
-            y = (placeable.width - placeable.height) / 2,
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
@@ -555,13 +544,13 @@ fun ReaderScreen(
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            Box(Modifier.fillMaxWidth()) {
                                 Text(
                                     text = highlighted,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(14.dp),
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 42.dp)
+                                        .horizontalScroll(rememberScrollState()),
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = fontSize.sp,
                                     lineHeight = (fontSize * 1.5f).sp,
@@ -569,20 +558,27 @@ fun ReaderScreen(
                                 )
                                 Box(
                                     Modifier
-                                        .width(28.dp)
-                                        .fillMaxHeight()
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    contentAlignment = Alignment.Center,
+                                        .matchParentSize(),
+                                    contentAlignment = Alignment.CenterEnd,
                                 ) {
-                                    Text(
-                                        section.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .verticalLabelLayout()
-                                            .graphicsLayer { rotationZ = 90f },
-                                    )
+                                    Box(
+                                        Modifier
+                                            .width(28.dp)
+                                            .fillMaxHeight()
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            section.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier
+                                                .wrapContentWidth(unbounded = true)
+                                                .graphicsLayer { rotationZ = 90f },
+                                        )
+                                    }
                                 }
                             }
                         }
