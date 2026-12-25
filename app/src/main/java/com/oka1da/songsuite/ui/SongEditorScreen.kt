@@ -293,12 +293,14 @@ fun SongEditorScreen(
         val layout = textLayout ?: return@LaunchedEffect
         val safePos = selectionEnd.coerceIn(0, content.length)
         val rect = layout.getCursorRect(safePos)
+        val topMarginPx = with(density) { 72.dp.toPx() }
+        val bottomMarginPx = with(density) { 96.dp.toPx() }
         bringIntoView.bringIntoView(
             Rect(
                 left = rect.left,
-                top = (rect.top - 36f).coerceAtLeast(0f),
-                right = rect.right + 24f,
-                bottom = rect.bottom + 84f,
+                top = (rect.top - topMarginPx).coerceAtLeast(0f),
+                right = rect.right + with(density) { 24.dp.toPx() },
+                bottom = rect.bottom + bottomMarginPx,
             ),
         )
     }
@@ -535,8 +537,15 @@ fun SongEditorScreen(
                             }
                             scope.launch {
                                 textLayout?.getCursorRect(selectionEnd.coerceIn(0, content.length))?.let { rect ->
+                                    val topMarginPx = with(density) { 72.dp.toPx() }
+                                    val bottomMarginPx = with(density) { 96.dp.toPx() }
                                     bringIntoView.bringIntoView(
-                                        Rect(rect.left, (rect.top - 36f).coerceAtLeast(0f), rect.right + 24f, rect.bottom + 84f),
+                                        Rect(
+                                            rect.left,
+                                            (rect.top - topMarginPx).coerceAtLeast(0f),
+                                            rect.right + with(density) { 24.dp.toPx() },
+                                            rect.bottom + bottomMarginPx,
+                                        ),
                                     )
                                 }
                             }
