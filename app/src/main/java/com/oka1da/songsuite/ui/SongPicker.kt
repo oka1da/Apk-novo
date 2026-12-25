@@ -293,7 +293,7 @@ internal fun SongPicker(
             }
 
             val term = searchable(query.trim())
-            fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
+            fun matches(song: Song) = matchesQuery(term, song.title, song.artist)
             val collapsePx = with(LocalDensity.current) { 48.dp.toPx() }
 
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
@@ -338,14 +338,15 @@ internal fun SongPicker(
                             val favorites = library.favorites.toSet()
                             val songs = available.filter { matches(it) && (source == "Todas" || it.id in favorites) }
                             if (songs.isEmpty()) emptyRow()
-                            songRows(songs) { onAdd(listOf(it)) }
+                            songRows(songs, highlightQuery = query) { onAdd(listOf(it)) }
                         }
                         else -> {
                             val groups = if (source == "Setlists") {
                                 playlistGroups(library, available, selectedPlaylists, onAdd, onAddPlaylist, term)
                             } else {
-                                available.filter { term in searchable("${it.title} ${it.artist} ${groupLabel(source, it)}") }
+                                available
                                     .groupBy { groupLabel(source, it) }
+                                    .filterKeys { matchesQuery(term, it) }
                                     .toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
                                     .map { (name, songs) -> PickerGroup(name, name, songs) { onAdd(songs.map { it.id }) } }
                             }
@@ -355,7 +356,9 @@ internal fun SongPicker(
                                 val open = term.isNotEmpty() || id in expanded
                                 item(key = id) {
                                     ListItem(
-                                        headlineContent = { Text(group.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        headlineContent = {
+                                            Text(highlightQueryText(group.name, query), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        },
                                         supportingContent = {
                                             Text(
                                                 "${songCount(group.songs.size)}  ${if (open) "▲" else "▼"}",
@@ -367,7 +370,7 @@ internal fun SongPicker(
                                     )
                                     HorizontalDivider()
                                 }
-                                if (open) songRows(group.songs, indent = true) { onAdd(listOf(it)) }
+                                if (open) songRows(group.songs, indent = true, highlightQuery = query) { onAdd(listOf(it)) }
                             }
                         }
                     }
@@ -412,11 +415,12 @@ private fun playlistGroups(
         .sortedBy { searchable(it.name) }
         .mapNotNull { playlist: Playlist ->
             val songs = playlist.songIds.distinct().mapNotNull(byId::get)
-                .filter { term in searchable("${it.title} ${it.artist} ${playlist.name}") }
+            val playlistMatches = matchesQuery(term, playlist.name)
+            val matchedSongs = if (playlistMatches) songs else songs.filter { matchesQuery(term, it.title, it.artist) }
             // Sem músicas novas, o setlist só interessa se puder entrar inteiro
-            if (songs.isEmpty() && (onAddPlaylist == null || term !in searchable(playlist.name))) return@mapNotNull null
-            PickerGroup(playlist.id, playlist.name, songs) {
-                if (onAddPlaylist != null) onAddPlaylist(playlist.id) else onAdd(songs.map { it.id })
+            if (matchedSongs.isEmpty() && (onAddPlaylist == null || !playlistMatches)) return@mapNotNull null
+            PickerGroup(playlist.id, playlist.name, matchedSongs) {
+                if (onAddPlaylist != null) onAddPlaylist(playlist.id) else onAdd(matchedSongs.map { it.id })
             }
         }
 }
@@ -425,12 +429,18 @@ private fun LazyListScope.emptyRow() {
     item { Text("Nada para adicionar.", Modifier.padding(16.dp), MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
-private fun LazyListScope.songRows(songs: List<Song>, indent: Boolean = false, onAdd: (String) -> Unit) {
+private fun LazyListScope.songRows(
+    songs: List<Song>,
+    indent: Boolean = false,
+    highlightQuery: String = "",
+    onAdd: (String) -> Unit,
+) {
     itemsIndexed(songs) { _, song ->
         CompactRow(
             title = song.title,
             subtitle = listOf(song.artist, song.key).filter { it.isNotBlank() }.joinToString(" · "),
             modifier = Modifier.clickable { onAdd(song.id) }.padding(start = if (indent) 16.dp else 0.dp),
+            highlightQuery = highlightQuery,
             leading = {
                 Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                     Icon(AppIcons.Note, contentDescription = null, Modifier.padding(8.dp).size(20.dp))

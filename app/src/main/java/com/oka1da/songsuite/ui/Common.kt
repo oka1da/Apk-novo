@@ -23,10 +23,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.text.Normalizer
 
 private val TUNINGS = listOf(
     "" to "Padrão (E A D G B E)",
@@ -64,11 +68,68 @@ internal fun SaveBar(saveLabel: String, enabled: Boolean, onCancel: () -> Unit, 
     }
 }
 
+internal val ACCENT_MARKS = Regex("\\p{Mn}+")
+internal val HIGHLIGHT_ORANGE = Color(0xFFF97316)
+
+internal fun normalizeSearch(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENT_MARKS, "").lowercase()
+
+internal fun matchesQuery(term: String, vararg fields: String): Boolean {
+    if (term.isEmpty()) return true
+    return fields.any { raw ->
+        val normalized = normalizeSearch(raw)
+        if (term.length == 1) normalized.startsWith(term) else term in normalized
+    }
+}
+
+internal fun highlightQueryText(
+    text: String,
+    query: String,
+    color: Color = HIGHLIGHT_ORANGE,
+): AnnotatedString {
+    val term = normalizeSearch(query.trim())
+    if (term.isEmpty() || text.isEmpty()) return AnnotatedString(text)
+
+    val normalizedChars = StringBuilder()
+    val originalIndices = ArrayList<Int>(text.length)
+    for (i in text.indices) {
+        val stripped = Normalizer.normalize(text[i].toString(), Normalizer.Form.NFD)
+            .replace(ACCENT_MARKS, "")
+            .lowercase()
+        for (c in stripped) {
+            normalizedChars.append(c)
+            originalIndices.add(i)
+        }
+    }
+    val norm = normalizedChars.toString()
+    if (term.length == 1 && !norm.startsWith(term)) return AnnotatedString(text)
+
+    return buildAnnotatedString {
+        append(text)
+        val span = SpanStyle(color = color, fontWeight = FontWeight.Normal)
+        if (term.length == 1) {
+            val endOrig = originalIndices[term.length - 1] + 1
+            addStyle(span, 0, endOrig)
+        } else {
+            var pos = 0
+            while (pos <= norm.length - term.length) {
+                val found = norm.indexOf(term, pos)
+                if (found < 0) break
+                val startOrig = originalIndices[found]
+                val endOrig = originalIndices[found + term.length - 1] + 1
+                addStyle(span, startOrig, endOrig)
+                pos = found + term.length
+            }
+        }
+    }
+}
+
 @Composable
 internal fun CompactRow(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    highlightQuery: String = "",
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -80,7 +141,7 @@ internal fun CompactRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                title,
+                highlightQueryText(title, highlightQuery),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -88,7 +149,7 @@ internal fun CompactRow(
             )
             if (subtitle.isNotBlank()) {
                 Text(
-                    subtitle,
+                    highlightQueryText(subtitle, highlightQuery),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

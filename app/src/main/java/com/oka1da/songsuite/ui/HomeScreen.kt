@@ -451,7 +451,7 @@ fun HomeScreen(
                             val pageKey = pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"
                             val rawPageQuery = tabQueries[pageKey].orEmpty()
                             val term = searchable(rawPageQuery.trim())
-                            fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
+                            fun matches(song: Song) = matchesQuery(term, song.title, song.artist)
                             val pagePill = pillNames.getOrNull(page) ?: tabs.getOrNull(page - pillNames.size)?.name.orEmpty()
                             val pageSort = library.settings.pillSorts[pageKey] ?: "az"
                             val sortAction: @Composable () -> Unit = {
@@ -471,7 +471,11 @@ fun HomeScreen(
                                     else (1f - listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
                                 }
                                 val playlists =
-                                    if (pillNames.getOrNull(page) == "Setlists") library.playlists.filter { term in searchable(it.name) } else library.playlists
+                                    if (pillNames.getOrNull(page) == "Setlists") {
+                                        library.playlists.filter { matchesQuery(term, it.name) }
+                                    } else {
+                                        library.playlists
+                                    }
                                 val noMatch = "Nada encontrado."
                                 when (pillNames.getOrNull(page)) {
                                     "Todas" -> {
@@ -483,6 +487,7 @@ fun HomeScreen(
                                             onOpenSong,
                                             openSongMenu,
                                             keyColor = ALL_SONGS_KEY_COLOR,
+                                            highlightQuery = rawPageQuery,
                                         )
                                     }
                                     "Setlists" -> {
@@ -496,6 +501,7 @@ fun HomeScreen(
                                                 onOpen = { onOpenPlaylist(playlist) },
                                                 onPlay = { onPlayPlaylist(playlist) },
                                                 onLongPress = { openPlaylistMenu(playlist) },
+                                                highlightQuery = rawPageQuery,
                                             )
                                         }
                                     }
@@ -507,6 +513,7 @@ fun HomeScreen(
                                             if (term.isEmpty()) "Toque em ☆ numa cifra para favoritar." else noMatch,
                                             onOpenSong,
                                             openSongMenu,
+                                            highlightQuery = rawPageQuery,
                                         )
                                     }
                                     "Estilo", "Afinação", "Tom", "Artista" -> groups(
@@ -520,13 +527,14 @@ fun HomeScreen(
                                         onBack = { selectedGroupPill = null; selectedGroupName = null },
                                         onOpen = onOpenSong,
                                         onLongPress = openSongMenu,
+                                        highlightQuery = rawPageQuery,
                                     )
                                     else -> {
                                         val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
                                         val songs = sortedSongs(library.songsByIds(pill.songIds), pageSort, library.recents)
                                         val lists = sortedPlaylists(library.playlists.filter { it.id in pill.playlistIds }, pageSort)
                                         header(pill.name, songs.size + lists.size, sort = sortAction, more = moreAction, fade = headerFade)
-                                        val foundLists = lists.filter { term in searchable(it.name) }
+                                        val foundLists = lists.filter { matchesQuery(term, it.name) }
                                         val foundSongs = songs.filter(::matches)
                                         if (foundLists.isEmpty() && foundSongs.isEmpty()) {
                                             empty(if (term.isEmpty()) "Pílula vazia. Use o menu (⋮) para adicionar." else noMatch)
@@ -538,10 +546,16 @@ fun HomeScreen(
                                                 onOpen = { onOpenPlaylist(playlist) },
                                                 onPlay = { onPlayPlaylist(playlist) },
                                                 onLongPress = { openPlaylistMenu(playlist) },
+                                                highlightQuery = rawPageQuery,
                                             )
                                         }
                                         items(foundSongs, key = { "song:${it.id}" }) { song ->
-                                            SongCard(song, onClick = { onOpenSong(song) }, onLongPress = { openSongMenu(song) })
+                                            SongCard(
+                                                song,
+                                                onClick = { onOpenSong(song) },
+                                                onLongPress = { openSongMenu(song) },
+                                                highlightQuery = rawPageQuery,
+                                            )
                                         }
                                     }
                                 }
@@ -561,12 +575,9 @@ fun HomeScreen(
                                         }
                                     }
                                 } else {
-                                    val songs = sorted.filter { term in searchable("${it.title} ${it.artist}") }
+                                    val songs = sorted.filter { matchesQuery(term, it.title, it.artist) }
                                     val playlists = library.playlists
-                                        .filter {
-                                            val name = searchable(it.name)
-                                            if (term.length == 1) name.startsWith(term) else term in name
-                                        }
+                                        .filter { matchesQuery(term, it.name) }
                                         .sortedBy { searchable(it.name) }
                                     if (songs.isEmpty() && playlists.isEmpty()) empty("Nenhuma música encontrada no repertório.")
                                     if (songs.isNotEmpty()) {
@@ -574,7 +585,7 @@ fun HomeScreen(
                                         songRows(songs, "", {
                                             recentSearches.add(query)
                                             onOpenSong(it)
-                                        }, openSongMenu)
+                                        }, openSongMenu, highlightQuery = query)
                                     }
                                     if (playlists.isNotEmpty()) {
                                         header("Setlists", playlists.size)
@@ -588,6 +599,7 @@ fun HomeScreen(
                                                 },
                                                 onPlay = { onPlayPlaylist(playlist) },
                                                 onLongPress = { openPlaylistMenu(playlist) },
+                                                highlightQuery = query,
                                             )
                                         }
                                     }
@@ -912,17 +924,20 @@ private fun LazyListScope.groups(
     onBack: () -> Unit,
     onOpen: (Song) -> Unit,
     onLongPress: (Song) -> Unit = {},
+    highlightQuery: String = "",
 ) {
-    val groups = songs
-        .filter { term in searchable("${it.title} ${it.artist} ${groupLabel(pill, it)}") }
-        .groupBy { groupLabel(pill, it) }
+    val allGroups = songs.groupBy { groupLabel(pill, it) }
 
     if (selectedGroup != null) {
-        val members = sortedSongs(groups[selectedGroup].orEmpty(), if (sortMode == "za") "za" else "az")
+        val members = sortedSongs(
+            allGroups[selectedGroup].orEmpty().filter { matchesQuery(term, it.title, it.artist) },
+            if (sortMode == "za") "za" else "az",
+        )
         header(selectedGroup, members.size, sort = sortAction, more = groupMoreAction, fade = fade, onBack = onBack)
-        songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen, onLongPress)
+        songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen, onLongPress, highlightQuery = highlightQuery)
         return
     }
+    val groups = allGroups.filterKeys { matchesQuery(term, it) }
     header(pill, groups.size, sort = sortAction, more = moreAction, fade = fade)
     if (groups.isEmpty()) empty(if (term.isEmpty()) "Nenhuma música ainda." else "Nada encontrado.")
     sortedGroups(groups, sortMode).forEach { (name, members) ->
@@ -941,7 +956,9 @@ private fun LazyListScope.groups(
                             RoundedArt(art)
                         }
                     } else null,
-                    headlineContent = { Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    headlineContent = {
+                        Text(highlightQueryText(name, highlightQuery), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
                     supportingContent = { Text(songCount(members.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = { Icon(AppIcons.Chevron, contentDescription = null) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -993,16 +1010,16 @@ private fun SheetActionRow(icon: ImageVector, label: String, destructive: Boolea
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SongCard(song: Song, onClick: () -> Unit, onLongPress: () -> Unit = {}) {
+private fun SongCard(song: Song, onClick: () -> Unit, onLongPress: () -> Unit = {}, highlightQuery: String = "") {
     Card(
         modifier = CARD_MODIFIER
             .clip(CardDefaults.shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
         ListItem(
-            headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            headlineContent = { Text(highlightQueryText(song.title, highlightQuery), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = {
-                Text(songSubtitle(song), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(highlightQueryText(songSubtitle(song), highlightQuery), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
             trailingContent = {
                 Text(song.key, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1106,9 +1123,14 @@ private fun LazyListScope.songRows(
     onOpen: (Song) -> Unit,
     onLongPress: (Song) -> Unit = {},
     keyColor: Color? = null,
+    highlightQuery: String = "",
 ) {
     if (songs.isEmpty()) empty(emptyText)
-    items(songs) { song -> SongRow(song, onLongPress = { onLongPress(song) }, keyColor = keyColor) { onOpen(song) } }
+    items(songs) { song ->
+        SongRow(song, onLongPress = { onLongPress(song) }, keyColor = keyColor, highlightQuery = highlightQuery) {
+            onOpen(song)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1118,12 +1140,14 @@ internal fun SongRow(
     showArt: Boolean = false,
     onLongPress: () -> Unit = {},
     keyColor: Color? = null,
+    highlightQuery: String = "",
     onClick: () -> Unit,
 ) {
     CompactRow(
         title = song.title,
         subtitle = songSubtitle(song),
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongPress),
+        highlightQuery = highlightQuery,
         leading = if (showArt) {
             { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) }
         } else null,
@@ -1189,13 +1213,14 @@ private fun PlaylistListItem(
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
     transparent: Boolean = false,
+    highlightQuery: String = "",
 ) {
     val arts = remember(songs) {
         songs.mapNotNull { it.coverUrl.ifBlank { it.artistImageUrl }.ifBlank { null } }.distinct()
     }
     ListItem(
         leadingContent = { RotatingRoundedArt(arts) },
-        headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(highlightQueryText(playlist.name, highlightQuery), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(songCount(songs.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
         trailingContent = { if (songs.isNotEmpty()) TextButton(onClick = onPlay) { Text("▶") } },
         colors = if (transparent) ListItemDefaults.colors(containerColor = Color.Transparent) else ListItemDefaults.colors(),
@@ -1211,12 +1236,14 @@ private fun PlaylistRow(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onLongPress: () -> Unit = {},
+    highlightQuery: String = "",
 ) {
     PlaylistListItem(
         playlist,
         songs,
         onPlay,
         modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+        highlightQuery = highlightQuery,
     )
 }
 
@@ -1370,13 +1397,14 @@ private fun PlaylistCard(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onLongPress: () -> Unit = {},
+    highlightQuery: String = "",
 ) {
     Card(
         modifier = CARD_MODIFIER
             .clip(CardDefaults.shape)
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
     ) {
-        PlaylistListItem(playlist, songs, onPlay, transparent = true)
+        PlaylistListItem(playlist, songs, onPlay, transparent = true, highlightQuery = highlightQuery)
     }
 }
 
