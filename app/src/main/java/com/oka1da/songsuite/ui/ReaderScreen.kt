@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.oka1da.songsuite.data.Chords
 import com.oka1da.songsuite.data.Song
+import kotlinx.coroutines.delay
 
 private val READER_KEY_BLUE = Color(0xFF38BDF8)
 
@@ -816,6 +817,17 @@ fun ReaderScreen(
     var instrumentMenuOpen by remember { mutableStateOf(false) }
     var readerCapo by rememberSaveable(song.id) { mutableIntStateOf(song.capo.coerceIn(0, 11)) }
     var activeDockPopup by remember { mutableStateOf<ReaderDockPopup?>(null) }
+    var lastDockPopup by remember { mutableStateOf(ReaderDockPopup.Key) }
+    var zoomBadgeTrigger by remember { mutableIntStateOf(0) }
+    var showZoomBadge by remember { mutableStateOf(false) }
+
+    LaunchedEffect(zoomBadgeTrigger) {
+        if (zoomBadgeTrigger > 0) {
+            showZoomBadge = true
+            delay(1100)
+            showZoomBadge = false
+        }
+    }
 
     val effectiveSemitones = semitones - (readerCapo - song.capo)
     val transposedContent = remember(song.content, effectiveSemitones, song.key) {
@@ -868,6 +880,7 @@ fun ReaderScreen(
                                         val next = (pinchFontFloat * zoom).coerceIn(12f, 20f)
                                         if (next != pinchFontFloat) {
                                             pinchFontFloat = next
+                                            zoomBadgeTrigger++
                                             val nextInt = next.toInt().coerceIn(12, 20)
                                             if (nextInt != fontSize) onFontSize(nextInt)
                                         }
@@ -1186,7 +1199,7 @@ fun ReaderScreen(
                     enter = fadeIn() + slideInVertically { it / 3 },
                     exit = fadeOut() + slideOutVertically { it / 3 },
                 ) {
-                    val popup = activeDockPopup
+                    val popup = activeDockPopup ?: lastDockPopup
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1273,14 +1286,23 @@ fun ReaderScreen(
                                     TextButton(onClick = { onSpeed(speed % 10 + 1) }) {
                                         Text("Vel. $speed", fontWeight = FontWeight.Medium)
                                     }
-                                    TextButton(onClick = { onFontSize((effectiveFontSize - 1).coerceAtLeast(12)) }) {
+                                    TextButton(onClick = {
+                                        val next = (effectiveFontSize - 1).coerceAtLeast(12)
+                                        pinchFontFloat = next.toFloat()
+                                        onFontSize(next)
+                                        zoomBadgeTrigger++
+                                    }) {
                                         Text("A−", fontWeight = FontWeight.SemiBold)
                                     }
-                                    TextButton(onClick = { onFontSize((effectiveFontSize + 1).coerceAtMost(20)) }) {
+                                    TextButton(onClick = {
+                                        val next = (effectiveFontSize + 1).coerceAtMost(20)
+                                        pinchFontFloat = next.toFloat()
+                                        onFontSize(next)
+                                        zoomBadgeTrigger++
+                                    }) {
                                         Text("A+", fontWeight = FontWeight.SemiBold)
                                     }
                                 }
-                                null -> Unit
                             }
                             IconButton(
                                 onClick = { activeDockPopup = null },
@@ -1348,7 +1370,12 @@ fun ReaderScreen(
                             icon = AppIcons.Note,
                             active = activeDockPopup == ReaderDockPopup.Key || semitones % 12 != 0,
                             onClick = {
-                                activeDockPopup = if (activeDockPopup == ReaderDockPopup.Key) null else ReaderDockPopup.Key
+                                if (activeDockPopup == ReaderDockPopup.Key) {
+                                    activeDockPopup = null
+                                } else {
+                                    lastDockPopup = ReaderDockPopup.Key
+                                    activeDockPopup = ReaderDockPopup.Key
+                                }
                             },
                         )
                         DockItem(
@@ -1356,7 +1383,12 @@ fun ReaderScreen(
                             icon = AppIcons.Capo,
                             active = activeDockPopup == ReaderDockPopup.Capo || readerCapo > 0,
                             onClick = {
-                                activeDockPopup = if (activeDockPopup == ReaderDockPopup.Capo) null else ReaderDockPopup.Capo
+                                if (activeDockPopup == ReaderDockPopup.Capo) {
+                                    activeDockPopup = null
+                                } else {
+                                    lastDockPopup = ReaderDockPopup.Capo
+                                    activeDockPopup = ReaderDockPopup.Capo
+                                }
                             },
                         )
                         DockItem(
@@ -1364,7 +1396,12 @@ fun ReaderScreen(
                             icon = AppIcons.Settings,
                             active = activeDockPopup == ReaderDockPopup.Settings || playing,
                             onClick = {
-                                activeDockPopup = if (activeDockPopup == ReaderDockPopup.Settings) null else ReaderDockPopup.Settings
+                                if (activeDockPopup == ReaderDockPopup.Settings) {
+                                    activeDockPopup = null
+                                } else {
+                                    lastDockPopup = ReaderDockPopup.Settings
+                                    activeDockPopup = ReaderDockPopup.Settings
+                                }
                             },
                         )
                     }
@@ -1428,6 +1465,31 @@ fun ReaderScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(AppIcons.Back, contentDescription = "Voltar")
+                }
+            }
+
+            // Badge flutuante com o tamanho da fonte ao dar zoom (pinça ou A-/A+)
+            AnimatedVisibility(
+                visible = showZoomBadge,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 72.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 6.dp,
+                ) {
+                    Text(
+                        "${effectiveFontSize}px",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HIGHLIGHT_ORANGE,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
                 }
             }
         }
