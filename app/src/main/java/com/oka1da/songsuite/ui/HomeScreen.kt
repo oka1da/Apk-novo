@@ -104,8 +104,7 @@ fun HomeScreen(
     homeRequest: Int, accountName: String, accountPhoto: String?, onOpenAccount: () -> Unit,
     onSearchHistory: (List<String>) -> Unit,
 ) {
-    val pillNames = library.settings.normalized().pillOrder
-    var overview by rememberSaveable { mutableStateOf(true) }
+    val pillNames = com.oka1da.songsuite.data.UserSettings.DEFAULT_PILLS
     var lastHomeRequest by rememberSaveable { mutableStateOf(homeRequest) }
     // "" = criando uma pílula; um id = renomeando
     var naming by rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,19 +132,18 @@ fun HomeScreen(
         query = ""
         onSearchingChange(false)
     }
-    BackHandler(enabled = searching || !overview) {
+    BackHandler(enabled = searching || tabQuery.isNotEmpty() || pager.currentPage != 0) {
         when {
             searching -> closeSearch()
             tabQuery.isNotEmpty() -> {
                 tabQueries = tabQueries - tabKey
                 focus.clearFocus()
             }
-            else -> { overview = true; scope.launch { pager.scrollToPage(0) } }
+            else -> scope.launch { pager.animateScrollToPage(0) }
         }
     }
     LaunchedEffect(homeRequest) {
         if (lastHomeRequest != homeRequest) {
-            overview = true
             onSearchingChange(false)
             pager.scrollToPage(0)
             lastHomeRequest = homeRequest
@@ -158,7 +156,6 @@ fun HomeScreen(
     LaunchedEffect(focusTabId, tabs) {
         val index = tabs.indexOfFirst { it.id == focusTabId }
         if (index >= 0) {
-            overview = false
             onTabFocused()
             pager.scrollToPage(pillNames.size + index)
         }
@@ -178,7 +175,6 @@ fun HomeScreen(
                         searchFocus,
                         onSearch = { recentSearches.add(query) },
                     )
-                    IconButton(onClick = onOpenAccount, modifier = Modifier.semantics { contentDescription = if (accountName == "Convidado") "Abrir perfil local" else "Abrir conta Google" }) { AccountAvatar(accountName, accountPhoto) }
                     // Dentro do topBar porque o campo precisa existir antes do foco.
                     // O teclado só abre numa busca nova, não ao voltar de uma música.
                     LaunchedEffect(Unit) { if (query.isEmpty()) searchFocus.requestFocus() }
@@ -189,16 +185,17 @@ fun HomeScreen(
                         IconButton(onClick = onOpenMenu) { Icon(AppIcons.Menu, contentDescription = "Abrir menu") }
                     },
                     title = {
-                        if (overview) Text("SongSuite", fontWeight = FontWeight.Bold)
-                        else PillSearch(
+                        PillSearch(
                             tabQuery,
                             { tabQueries = if (it.isEmpty()) tabQueries - tabKey else tabQueries + (tabKey to it) },
                             Modifier.fillMaxWidth().padding(end = 12.dp),
                         )
                     },
                     actions = {
-                        if (overview) IconButton(onClick = { onSearchingChange(true) }) { Icon(AppIcons.Search, "Pesquisar") }
-                        IconButton(onClick = onOpenAccount, modifier = Modifier.semantics { contentDescription = if (accountName == "Convidado") "Abrir perfil local" else "Abrir conta Google" }) { AccountAvatar(accountName, accountPhoto) }
+                        if (pager.currentPage == 0 && pager.targetPage == 0) IconButton(onClick = onOpenAccount,
+                            modifier = Modifier.semantics { contentDescription = if (accountName == "Convidado") "Abrir perfil local" else "Abrir conta Google" }) {
+                            AccountAvatar(accountName, accountPhoto)
+                        }
                     },
                 )
             }
@@ -260,8 +257,8 @@ fun HomeScreen(
                     ) {
                         itemsIndexed(pillNames + tabs.map { it.name }) { index, label ->
                             FilterChip(
-                                selected = !overview && pager.targetPage == index,
-                                onClick = { overview = false; scope.launch { pager.animateScrollToPage(index) } },
+                                selected = pager.targetPage == index,
+                                onClick = { scope.launch { pager.animateScrollToPage(index) } },
                                 label = { Text(label) },
                                 shape = CircleShape,
                             )
@@ -277,12 +274,7 @@ fun HomeScreen(
                             }
                         }
                     }
-                    if (overview) {
-                        StartOverview(library, accountName, onOpenSong, onOpenPlaylist, onNewSong,
-                            onAll = { overview = false; scope.launch { pager.scrollToPage(pillNames.indexOf("Todas")) } },
-                            onSetlists = { overview = false; scope.launch { pager.scrollToPage(pillNames.indexOf("Setlists")) } },
-                        )
-                    } else HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                         val term = searchable(tabQueries[pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"].orEmpty().trim())
                         fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
                         Page {
@@ -498,33 +490,5 @@ private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onP
             trailingContent = { if (count > 0) TextButton(onClick = onPlay) { Text("▶") } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
-    }
-}
-
-/** Dock landing page; the pill strip deliberately has no extra "Início" pill. */
-@Composable
-private fun StartOverview(
-    library: Library, accountName: String, onSong: (Song) -> Unit, onPlaylist: (Playlist) -> Unit,
-    onNewSong: () -> Unit, onAll: () -> Unit, onSetlists: () -> Unit,
-) {
-    Page {
-        item {
-            Column(Modifier.padding(20.dp)) {
-                Text("Seu próximo palco começa aqui", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(accountName.substringBefore(' ').ifBlank { "Bem-vindo" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(onClick = onAll) { Text("${library.songs.size} cifras • Ver todas") }
-                    TextButton(onClick = onSetlists) { Text("${library.playlists.size} setlists") }
-                }
-            }
-        }
-        header("Últimas tocadas", library.recents.size)
-        songRows(library.songsByIds(library.recents).take(5), "Suas últimas cifras aparecerão aqui.", onSong)
-        header("Seus setlists", library.playlists.size, "Ver todos", onSetlists)
-        if (library.playlists.isEmpty()) empty("Crie um setlist para preparar seu repertório.")
-        items(library.playlists.take(4), key = { "overview:${it.id}" }) { playlist ->
-            PlaylistCard(playlist, library.songsOf(playlist).size, { onPlaylist(playlist) }, { onPlaylist(playlist) })
-        }
-        item { TextButton(onClick = onNewSong, modifier = Modifier.padding(16.dp)) { Text("+ Nova cifra") } }
     }
 }

@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.oka1da.songsuite.backup.BackupStatus
 import com.oka1da.songsuite.data.Library
-import com.oka1da.songsuite.data.UserSettings
 import java.text.DateFormat
 import java.util.Date
 
@@ -36,7 +35,6 @@ internal fun AccountScreen(
     name: String, email: String, photo: String?, library: Library, backup: BackupStatus,
     authorizing: Boolean, onAuthorize: () -> Unit, onPause: () -> Unit,
     onBackup: () -> Unit, onRestore: () -> Unit, onReplace: () -> Unit,
-    onSettings: (UserSettings) -> Unit, onReorderCustom: (Int, Int) -> Unit,
     onSignOut: () -> Unit, onBack: () -> Unit, guest: Boolean = false,
 ) {
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -112,22 +110,6 @@ internal fun AccountScreen(
                     Text("Pausar não apaga o backup. A restauração substitui os dados locais e as preferências deste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text("Preferências", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Tema", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("dark" to "Escuro", "light" to "Claro", "system" to "Sistema").forEach { (value, label) ->
-                    FilterChip(selected = library.settings.theme == value, onClick = { onSettings(library.settings.copy(theme = value)) }, label = { Text(label) })
-                }
-            }
-            Text("Ordem das pílulas", style = MaterialTheme.typography.titleMedium)
-            library.settings.normalized().pillOrder.forEachIndexed { index, label ->
-                OrderRow(label, index, library.settings.pillOrder.size) { target ->
-                    val order = library.settings.pillOrder.toMutableList().apply { add(target, removeAt(index)) }
-                    onSettings(library.settings.copy(pillOrder = order))
-                }
-            }
-            if (library.customTabs.isNotEmpty()) Text("Pílulas personalizadas", style = MaterialTheme.typography.titleMedium)
-            library.customTabs.forEachIndexed { index, tab -> OrderRow(tab.name, index, library.customTabs.size) { onReorderCustom(index, it) } }
             HorizontalDivider()
             OutlinedButton(onClick = { confirmation = "signout" }, modifier = Modifier.fillMaxWidth()) { Text(if (guest) "Entrar com Google" else "Sair da conta") }
             Text(if (guest) "Os dados locais não são enviados ao Drive. Exporte um backup antes de trocar de conta; você pode importá-lo depois." else "O backup é vinculado a esta conta Google. Não substitui a sincronização entre aparelhos; backups existentes são preservados até você decidir restaurar ou substituir.", style = MaterialTheme.typography.bodySmall)
@@ -143,14 +125,5 @@ internal fun AccountScreen(
             }) },
             confirmButton = { TextButton(onClick = { confirmation = null; when (action) { "restore" -> onRestore(); "replace" -> onReplace(); else -> onSignOut() } }) { Text("Confirmar") } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancelar") } })
-    }
-}
-
-@Composable
-private fun OrderRow(label: String, index: Int, count: Int, move: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        TextButton(onClick = { move(index - 1) }, enabled = index > 0) { Text("↑") }
-        TextButton(onClick = { move(index + 1) }, enabled = index < count - 1) { Text("↓") }
     }
 }

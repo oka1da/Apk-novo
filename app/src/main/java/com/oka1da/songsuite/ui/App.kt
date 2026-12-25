@@ -169,8 +169,6 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     onPause = viewModel::pauseBackup,
                     onBackup = { viewModel.backupNow() }, onRestore = viewModel::restoreBackup,
                     onReplace = { viewModel.backupNow(replace = true) },
-                    onSettings = { settings -> viewModel.update { it.copy(settings = settings.normalized()) } },
-                    onReorderCustom = { from, to -> viewModel.update { it.copy(customTabs = it.customTabs.toMutableList().apply { add(to, removeAt(from)) }) } },
                     onSignOut = onSignOut, onBack = { accountOpen = false }, guest = guest,
                 )
                 editingSong != null -> {
