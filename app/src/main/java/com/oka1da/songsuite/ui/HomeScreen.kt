@@ -738,15 +738,23 @@ private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onP
     }
 }
 
-private suspend fun LazyListState.smoothScrollToTop() {
-    val avgItemPx = layoutInfo.visibleItemsInfo.takeIf { it.isNotEmpty() }
-        ?.let { items -> items.sumOf { it.size }.toFloat() / items.size } ?: 180f
-    val distance = firstVisibleItemIndex * avgItemPx + firstVisibleItemScrollOffset
-    if (distance > 0f) {
-        animateScrollBy(-distance, tween(durationMillis = 650, easing = FastOutSlowInEasing))
+private suspend fun LazyListState.smoothScrollToSection(targetIndex: Int) {
+    androidx.compose.runtime.withFrameNanos { }
+    val visible = layoutInfo.visibleItemsInfo
+    val targetItem = visible.firstOrNull { it.index == targetIndex }
+    val delta = if (targetItem != null) {
+        targetItem.offset.toFloat()
+    } else {
+        val avgItemPx = visible.takeIf { it.isNotEmpty() }
+            ?.let { items -> items.sumOf { it.size }.toFloat() / items.size } ?: 180f
+        (targetIndex - firstVisibleItemIndex) * avgItemPx - firstVisibleItemScrollOffset
     }
-    if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) {
-        animateScrollToItem(0)
+    if (kotlin.math.abs(delta) > 1f) {
+        animateScrollBy(delta, tween(durationMillis = 600, easing = FastOutSlowInEasing))
+    }
+    val atBottom = !canScrollForward && targetIndex > firstVisibleItemIndex
+    if (!atBottom && (firstVisibleItemIndex != targetIndex || firstVisibleItemScrollOffset != 0)) {
+        animateScrollToItem(targetIndex)
     }
 }
 
@@ -830,33 +838,45 @@ private fun StartOverview(
     val allRecentSongs = library.songsByIds(library.recents)
 
     Page { listState ->
+        var nextIndex = 0
         if (library.playlists.isNotEmpty()) {
+            val headerIndex = nextIndex
             val visiblePlaylists = if (expandedPlaylists) library.playlists else library.playlists.take(4)
             header("Meus setlists", library.playlists.size)
+            nextIndex += 1
             items(visiblePlaylists, key = { "overview:${it.id}" }) { playlist ->
                 PlaylistCard(playlist, library.songsOf(playlist).size, { onPlaylist(playlist) }, { onPlayPlaylist(playlist) })
             }
+            nextIndex += visiblePlaylists.size
+            if (library.playlists.size > 4 || expandedPlaylists) nextIndex += 1
             expandToggle((library.playlists.size - 4).coerceAtLeast(0), expandedPlaylists) {
                 expandedPlaylists = !expandedPlaylists
-                scope.launch { listState.smoothScrollToTop() }
+                scope.launch { listState.smoothScrollToSection(headerIndex) }
             }
         }
         if (looseSongs.isNotEmpty()) {
+            val headerIndex = nextIndex
             val visibleLoose = if (expandedLoose) looseSongs else looseSongs.take(3)
             header("Sem setlist", looseSongs.size)
+            nextIndex += 1
             songRows(visibleLoose, "", onSong)
+            nextIndex += visibleLoose.size
+            if (looseSongs.size > 3 || expandedLoose) nextIndex += 1
             expandToggle((looseSongs.size - 3).coerceAtLeast(0), expandedLoose) {
                 expandedLoose = !expandedLoose
-                scope.launch { listState.smoothScrollToTop() }
+                scope.launch { listState.smoothScrollToSection(headerIndex) }
             }
         }
         if (library.settings.showRecent && allRecentSongs.isNotEmpty()) {
+            val headerIndex = nextIndex
             val visibleRecent = if (expandedRecent) allRecentSongs else allRecentSongs.take(recentLimit)
             header("Últimas tocadas", allRecentSongs.size)
+            nextIndex += 1
             songRows(visibleRecent, "", onSong)
+            nextIndex += visibleRecent.size
             expandToggle((allRecentSongs.size - recentLimit).coerceAtLeast(0), expandedRecent) {
                 expandedRecent = !expandedRecent
-                scope.launch { listState.smoothScrollToTop() }
+                scope.launch { listState.smoothScrollToSection(headerIndex) }
             }
         }
     }
