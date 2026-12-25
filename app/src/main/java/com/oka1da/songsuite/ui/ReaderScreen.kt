@@ -208,8 +208,10 @@ private fun SectionBodyText(
             val highlighted = remember(line, lyricColor) { highlightChords(line, lyricColor) }
             Text(
                 text = highlighted,
+                modifier = Modifier.fillMaxWidth(),
                 fontFamily = FontFamily.Monospace,
                 fontSize = fontSize.sp,
+                letterSpacing = 0.sp,
                 lineHeight = if (isChord) (fontSize * 1.15f).sp else (fontSize * 1.35f).sp,
             )
         }
@@ -901,8 +903,10 @@ fun ReaderScreen(
     }
 
     Scaffold { _ ->
-        var pinchFontFloat by remember(fontSize) { mutableStateOf(fontSize.coerceIn(12, 20).toFloat()) }
+        var pinchFontFloat by remember(fontSize) { mutableFloatStateOf(fontSize.coerceIn(12, 20).toFloat()) }
         val effectiveFontSize = pinchFontFloat.toInt().coerceIn(12, 20)
+        val currentFontSize by androidx.compose.runtime.rememberUpdatedState(fontSize)
+        val currentOnFontSize by androidx.compose.runtime.rememberUpdatedState(onFontSize)
         val bgColor = MaterialTheme.colorScheme.background
         Box(Modifier.fillMaxSize()) {
             Column(
@@ -921,7 +925,7 @@ fun ReaderScreen(
                                             pinchFontFloat = next
                                             zoomBadgeTrigger++
                                             val nextInt = next.toInt().coerceIn(12, 20)
-                                            if (nextInt != fontSize) onFontSize(nextInt)
+                                            if (nextInt != currentFontSize) currentOnFontSize(nextInt)
                                         }
                                         event.changes.forEach { it.consume() }
                                     }
@@ -1156,7 +1160,7 @@ fun ReaderScreen(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
                 sections.forEach { section ->
                     Column(Modifier.fillMaxWidth()) {
                         if (section.label != null) {
@@ -1166,7 +1170,7 @@ fun ReaderScreen(
                                 border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 10.dp),
+                                    .padding(bottom = 12.dp),
                             ) {
                                 Box(
                                     Modifier
@@ -1190,9 +1194,7 @@ fun ReaderScreen(
                             body = section.body,
                             lyricColor = lyricColor,
                             fontSize = effectiveFontSize,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
