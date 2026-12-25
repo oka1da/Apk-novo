@@ -95,43 +95,16 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
     }
 
     val library = viewModel.library
-    val route = when {
-        settingsOpen -> "settings"
-        accountOpen -> "account"
-        editSongId != null -> "editSong:$editSongId"
-        editPlaylistId != null -> "editPlaylist:$editPlaylistId"
-        songId != null && library.song(songId) != null -> "song:$songId"
-        pickingTabId != null -> "picking:$pickingTabId"
-        playlistId != null -> "playlist:$playlistId"
-        dockTab != DockTab.Home -> "dock:${dockTab.name}"
-        else -> "home"
-    }
-    var routeHistory by rememberSaveable { mutableStateOf(listOf("home")) }
-    val homeReturnsToRoute = route == "home" && routeHistory.size > 1 && routeHistory[routeHistory.lastIndex - 1] != "home"
-    LaunchedEffect(route) {
-        if (routeHistory.lastOrNull() != route) routeHistory = routeHistory + route
-    }
     fun goBack() {
-        if (routeHistory.size < 2) return
-        val previous = routeHistory[routeHistory.lastIndex - 1]
-        routeHistory = routeHistory.dropLast(1)
-        accountOpen = false
-        settingsOpen = false
-        editSongId = null
-        editPlaylistId = null
-        songId = null
-        pickingTabId = null
-        playlistId = null
-        dockTab = DockTab.Home
         when {
-            previous == "account" -> accountOpen = true
-            previous == "settings" -> settingsOpen = true
-            previous.startsWith("editSong:") -> editSongId = previous.substringAfter(':')
-            previous.startsWith("editPlaylist:") -> editPlaylistId = previous.substringAfter(':')
-            previous.startsWith("song:") -> songId = previous.substringAfter(':')
-            previous.startsWith("picking:") -> pickingTabId = previous.substringAfter(':')
-            previous.startsWith("playlist:") -> playlistId = previous.substringAfter(':')
-            previous.startsWith("dock:") -> dockTab = DockTab.entries.firstOrNull { it.name == previous.substringAfter(':') } ?: DockTab.Home
+            settingsOpen -> settingsOpen = false
+            accountOpen -> accountOpen = false
+            editSongId != null -> editSongId = null
+            editPlaylistId != null -> editPlaylistId = null
+            songId != null -> songId = null
+            pickingTabId != null -> pickingTabId = null
+            playlistId != null -> playlistId = null
+            dockTab != DockTab.Home -> dockTab = DockTab.Home
         }
     }
     val queue =
@@ -182,7 +155,8 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
     }
 
     // Arrastar só fecha o menu, para não disputar o gesto com as abas
-    BackHandler(enabled = (route != "home" || (homeReturnsToRoute && !searching)) && !drawer.isOpen) { goBack() }
+    BackHandler(enabled = (settingsOpen || accountOpen || editSongId != null || editPlaylistId != null || songId != null ||
+        pickingTabId != null || playlistId != null || dockTab != DockTab.Home) && !drawer.isOpen) { goBack() }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -364,7 +338,6 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 onOpenAccount = { accountOpen = true },
                                 onSearchHistory = { terms -> viewModel.update { it.copy(settings = it.settings.copy(recentSearches = terms)) } },
                                 drawerOpen = drawer.isOpen,
-                                suspendLocalBack = homeReturnsToRoute && !searching,
                             )
                         }
                     } else if (dockTab == DockTab.Queue) {

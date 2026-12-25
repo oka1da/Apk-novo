@@ -104,7 +104,6 @@ fun HomeScreen(
     homeRequest: Int, accountName: String, accountPhoto: String?, onOpenAccount: () -> Unit,
     onSearchHistory: (List<String>) -> Unit,
     drawerOpen: Boolean = false,
-    suspendLocalBack: Boolean = false,
 ) {
     val savedPills = library.settings.normalized().pillOrder
     val pillNames = listOf("Todas", "Setlists") + savedPills.filter { it != "Todas" && it != "Setlists" }
@@ -118,8 +117,6 @@ fun HomeScreen(
     var tabQueries by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     val pager = rememberPagerState { 1 + pillNames.size + library.customTabs.size }
-    var pageHistory by rememberSaveable { mutableStateOf(listOf(0)) }
-    var popping by remember { mutableStateOf(false) }
     val pills = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val sorted = remember(library.songs) { library.songs.sortedBy { searchable(it.title) } }
@@ -137,24 +134,15 @@ fun HomeScreen(
         query = ""
         onSearchingChange(false)
     }
-    BackHandler(enabled = (searching || tabQuery.isNotEmpty() || pageHistory.size > 1) && !drawerOpen && !suspendLocalBack) {
+    BackHandler(enabled = (searching || tabQuery.isNotEmpty() || pager.currentPage != 0) && !drawerOpen) {
         when {
             searching -> closeSearch()
             tabQuery.isNotEmpty() -> {
                 tabQueries = tabQueries - tabKey
                 focus.clearFocus()
             }
-            pageHistory.size > 1 -> {
-                val previous = pageHistory[pageHistory.lastIndex - 1]
-                pageHistory = pageHistory.dropLast(1)
-                popping = true
-                scope.launch { pager.animateScrollToPage(previous) }
-            }
+            pager.currentPage != 0 -> scope.launch { pager.animateScrollToPage(0) }
         }
-    }
-    LaunchedEffect(pager.settledPage) {
-        if (popping) popping = false
-        else if (pageHistory.lastOrNull() != pager.settledPage) pageHistory = pageHistory + pager.settledPage
     }
     LaunchedEffect(homeRequest) {
         if (lastHomeRequest != homeRequest) {
