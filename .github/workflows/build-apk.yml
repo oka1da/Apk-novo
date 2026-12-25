@@ -64,7 +64,12 @@ jobs:
         run: ./gradlew testDebugUnitTest assembleDebug
 
       - name: Sign and verify final APK with configured certificate
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.CIFRAMASTER_DEBUG_KEYSTORE_BASE64 }}
         run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$SONGSUITE_DEBUG_KEYSTORE"
+          fi
           python scripts/verify_apk_signing.py --sign \
             --apk app/build/outputs/apk/debug/app-debug.apk \
             --keystore "$SONGSUITE_DEBUG_KEYSTORE"
