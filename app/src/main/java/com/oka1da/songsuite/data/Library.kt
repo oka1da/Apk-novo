@@ -67,6 +67,8 @@ data class CustomTab(
 )
 
 data class Library(
+    val revision: Long = 0,
+    val settings: UserSettings = UserSettings(),
     val songs: List<Song> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val favorites: List<String> = emptyList(),
@@ -183,11 +185,15 @@ data class Library(
             // Uma pílula já existente fica como está no aparelho
             customTabs = (customTabs + other.customTabs).distinctBy { it.id },
             quickQueue = quickQueue.ifEmpty { other.quickQueue },
+            revision = revision,
+            settings = settings,
         )
     }
 
     fun toJson(): String = JSONObject()
-        .put("version", 2)
+        .put("version", 3)
+        .put("revision", revision)
+        .put("settings", settings.toJson())
         .put("songs", JSONArray(songs.map { it.json }))
         .put("playlists", JSONArray(playlists.map { it.json }))
         .put("favorites", JSONObject().put("songIds", JSONArray(favorites)))
@@ -222,6 +228,8 @@ data class Library(
             val favorites = root.optJSONObject("favorites") ?: root.optJSONObject("prefs")?.optJSONObject("favorites")
             val deleted = root.optJSONObject("deleted")
             return Library(
+                revision = root.optLong("revision"),
+                settings = UserSettings.fromJson(root.optJSONObject("settings")),
                 songs = root.objects("songs").map(::Song).filter { it.id.isNotEmpty() },
                 playlists = root.objects("playlists").map(::Playlist).filter { it.id.isNotEmpty() },
                 favorites = favorites?.optJSONArray("songIds").strings(),

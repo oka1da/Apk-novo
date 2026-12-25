@@ -44,13 +44,13 @@ import androidx.compose.ui.unit.sp
 import com.oka1da.songsuite.data.Chords
 import com.oka1da.songsuite.data.Song
 
-private fun highlightChords(content: String): AnnotatedString = buildAnnotatedString {
+private fun highlightChords(content: String, lyricColor: Color): AnnotatedString = buildAnnotatedString {
     content.split('\n').forEachIndexed { index, line ->
         if (index > 0) append('\n')
         if (Chords.isChordLine(line)) {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(line) }
         } else {
-            withStyle(SpanStyle(color = Color(0xFFC9C9D1))) { append(line) }
+            withStyle(SpanStyle(color = lyricColor)) { append(line) }
         }
     }
 }
@@ -65,10 +65,9 @@ fun ReaderScreen(
     onToggleFavorite: () -> Unit,
     onEdit: () -> Unit,
     onBack: () -> Unit,
+    fontSize: Int, speed: Int, onFontSize: (Int) -> Unit, onSpeed: (Int) -> Unit, onTranspose: (Int) -> Unit,
 ) {
-    var semitones by rememberSaveable { mutableIntStateOf(0) }
-    var fontSize by rememberSaveable { mutableIntStateOf(15) }
-    var speed by rememberSaveable { mutableIntStateOf(3) }
+    val semitones = song.json.optInt("readerTranspose")
     var playing by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current.density
@@ -91,8 +90,9 @@ fun ReaderScreen(
         playing = false
     }
 
-    val text = remember(song, semitones) {
-        highlightChords(Chords.transpose(song.content, semitones, song.key))
+    val lyricColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val text = remember(song, semitones, lyricColor) {
+        highlightChords(Chords.transpose(song.content, semitones, song.key), lyricColor)
     }
 
     Scaffold(
@@ -109,10 +109,10 @@ fun ReaderScreen(
         bottomBar = {
             BottomAppBar {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { semitones = (semitones - 1) % 12 }) { Text("Tom −") }
-                    TextButton(onClick = { semitones = (semitones + 1) % 12 }) { Text("Tom +") }
+                    TextButton(onClick = { onTranspose((semitones - 1) % 12) }) { Text("Tom −") }
+                    TextButton(onClick = { onTranspose((semitones + 1) % 12) }) { Text("Tom +") }
                     TextButton(onClick = { playing = !playing }) { Text(if (playing) "Pausar" else "Rolar") }
-                    TextButton(onClick = { speed = speed % 10 + 1 }) { Text("Vel. $speed") }
+                    TextButton(onClick = { onSpeed(speed % 10 + 1) }) { Text("Vel. $speed") }
                 }
             }
         },
@@ -128,8 +128,8 @@ fun ReaderScreen(
             Text(info, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (song.notes.isNotBlank()) Text(song.notes, Modifier.padding(top = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { fontSize = (fontSize - 1).coerceAtLeast(10) }) { Text("A−") }
-                TextButton(onClick = { fontSize = (fontSize + 1).coerceAtMost(30) }) { Text("A+") }
+                TextButton(onClick = { onFontSize((fontSize - 1).coerceAtLeast(10)) }) { Text("A−") }
+                TextButton(onClick = { onFontSize((fontSize + 1).coerceAtMost(30)) }) { Text("A+") }
             }
             Text(
                 text = text,

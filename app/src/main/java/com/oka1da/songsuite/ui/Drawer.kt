@@ -72,7 +72,7 @@ fun AppDrawer(
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
             title = { Text("Sair da conta?") },
-            text = { Text("Sua biblioteca continuará salva neste aparelho, disponível quando você entrar novamente com esta conta. O login não faz backup na nuvem.") },
+            text = { Text("Sua biblioteca continuará salva neste aparelho, disponível quando você entrar novamente com esta conta. O status e os envios pendentes podem ser consultados em Configurações.") },
             confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sair") } },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancelar") } },
         )

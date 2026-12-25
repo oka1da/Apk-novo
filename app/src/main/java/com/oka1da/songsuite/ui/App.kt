@@ -1,5 +1,7 @@
 package com.oka1da.songsuite.ui
 
+import android.app.Activity
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,7 +42,9 @@ private const val QUICK_QUEUE = "quick-queue"
 private val DOCK_HEIGHT = 86.dp
 
 @Composable
-fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmail: String, onSignOut: () -> Unit) {
+fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmail: String, accountPhoto: String?, onSignOut: () -> Unit) {
+    var accountOpen by rememberSaveable { mutableStateOf(false) }
+    var homeRequest by rememberSaveable { mutableIntStateOf(0) }
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
     // Setlist de onde a música foi aberta, para oferecer a próxima
     var queueId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -69,6 +73,11 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    val driveConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) viewModel.driveAuthorizationResult(result.data)
+        else viewModel.message = "O acesso ao Drive não foi autorizado."
+    }
 
     // Alguns gerenciadores de arquivos não marcam .json como application/json
     fun importBackup() = importer.launch(arrayOf("*/*"))
@@ -127,7 +136,8 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
             DrawerAction.Export -> if (!viewModel.loading) exporter.launch("ciframaster-backup.json")
             DrawerAction.Share -> shareApp(context)
             DrawerAction.Rate -> rateApp(context)
-            DrawerAction.Settings, DrawerAction.Help, DrawerAction.Privacy, DrawerAction.About -> dialog = action
+            DrawerAction.Settings -> accountOpen = true
+            DrawerAction.Help, DrawerAction.Privacy, DrawerAction.About -> dialog = action
         }
     }
 
@@ -146,6 +156,23 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
             val pickingTab = library.customTabs.firstOrNull { it.id == pickingTabId }
 
             when {
+                accountOpen -> AccountScreen(
+                    name = accountName, email = accountEmail, photo = accountPhoto, library = library,
+                    backup = viewModel.backup, authorizing = viewModel.authorizingDrive,
+                    onAuthorize = {
+                        (context as? Activity)?.let { activity ->
+                            viewModel.authorizeDrive(activity) { pending ->
+                                driveConsent.launch(IntentSenderRequest.Builder(pending).build())
+                            }
+                        }
+                    },
+                    onPause = viewModel::pauseBackup,
+                    onBackup = { viewModel.backupNow() }, onRestore = viewModel::restoreBackup,
+                    onReplace = { viewModel.backupNow(replace = true) },
+                    onSettings = { settings -> viewModel.update { it.copy(settings = settings.normalized()) } },
+                    onReorderCustom = { from, to -> viewModel.update { it.copy(customTabs = it.customTabs.toMutableList().apply { add(to, removeAt(from)) }) } },
+                    onSignOut = onSignOut, onBack = { accountOpen = false },
+                )
                 editingSong != null -> {
                     key(editingSong) {
                         SongEditorScreen(
@@ -198,6 +225,15 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                             onToggleFavorite = { viewModel.update { it.toggleFavorite(song.id) } },
                             onEdit = { editSongId = song.id },
                             onBack = { songId = null },
+                            fontSize = library.settings.readerFontSize,
+                            speed = library.settings.readerSpeed,
+                            onFontSize = { value -> viewModel.update { it.copy(settings = it.settings.copy(readerFontSize = value)) } },
+                            onSpeed = { value -> viewModel.update { it.copy(settings = it.settings.copy(readerSpeed = value)) } },
+                            onTranspose = { value -> viewModel.update { current ->
+                                current.copy(songs = current.songs.map {
+                                    if (it.id == song.id) Song(org.json.JSONObject(it.json.toString()).put("readerTranspose", value)) else it
+                                })
+                            } },
                         )
                     }
                 }
@@ -276,6 +312,9 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 onAddToTab = ::addToTab,
                                 focusTabId = focusTabId,
                                 onTabFocused = { focusTabId = null },
+                                homeRequest = homeRequest, accountName = accountName, accountPhoto = accountPhoto,
+                                onOpenAccount = { accountOpen = true },
+                                onSearchHistory = { terms -> viewModel.update { it.copy(settings = it.settings.copy(recentSearches = terms)) } },
                             )
                         }
                     } else if (dockTab == DockTab.Queue) {
@@ -303,7 +342,10 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     if (dockTab != DockTab.Home || !searching) {
                         FloatingDock(
                             selected = dockTab,
-                            onSelect = { dockTab = it },
+                            onSelect = {
+                                dockTab = it
+                                if (it == DockTab.Home) { homeRequest++; searching = false }
+                            },
                             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                         )
                     }

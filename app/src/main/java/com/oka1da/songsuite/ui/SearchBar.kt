@@ -44,7 +44,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private const val RECENTS_KEY = "recent_searches"
 private const val RECENTS_MAX = 8
 
 /** Campo em pílula com o botão redondo ao lado: microfone quando vazio, X para limpar. */
@@ -118,10 +117,8 @@ internal fun PillSearch(
 }
 
 /** Termos recentes da busca principal, do mais novo para o mais antigo. */
-internal class RecentSearches(context: Context) {
-    private val prefs = context.getSharedPreferences("search", Context.MODE_PRIVATE)
-
-    var terms by mutableStateOf(prefs.getString(RECENTS_KEY, "").orEmpty().split('\n').filter { it.isNotBlank() })
+internal class RecentSearches(initial: List<String>, private val onSave: (List<String>) -> Unit) {
+    var terms by mutableStateOf(initial)
         private set
 
     fun add(term: String) {
@@ -136,7 +133,7 @@ internal class RecentSearches(context: Context) {
 
     private fun save(list: List<String>) {
         terms = list
-        prefs.edit().putString(RECENTS_KEY, list.joinToString("\n")).apply()
+        onSave(list)
     }
 }
 

@@ -85,9 +85,9 @@ internal fun DataPrivacyDialog(onDismiss: () -> Unit) {
         title = { Text("Sua conta e seus dados") },
         text = { Text("O Google e o Firebase Authentication são usados para confirmar sua identidade e manter sua sessão. " +
             "O aplicativo recebe o identificador da conta, nome, e-mail e foto de perfil disponibilizados pelo Google. Sua senha não é compartilhada com o app.\n\n" +
-            "Cifras e setlists ficam apenas neste aparelho, separados por conta. O login não faz backup nem sincronização. " +
+            "Cifras e setlists são salvos neste aparelho, separados por conta. O backup no Google Drive pode ser ativado separadamente na tela da conta. Depois de autorizado, ele inclui a biblioteca e as preferências; o login sozinho não autoriza acesso ao Drive. " +
             "Exporte um backup antes de desinstalar ou limpar os dados. Sair da conta não apaga sua biblioteca local.\n\n" +
-            "A busca por voz usa o reconhecimento de fala do aparelho, sujeito à política do fornecedor.") },
+            "A busca por voz usa o reconhecimento de fala do aparelho, sujeito à política do fornecedor.", Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Entendi") } },
     )
 }

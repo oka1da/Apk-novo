@@ -34,12 +34,18 @@ Para o CI assinar sempre com a mesma chave (permitindo atualizar sem desinstalar
 - [x] Pílulas personalizadas e menu de adicionar músicas
 - [ ] Importar TXT/PDF
 - [x] Integração de login Google nativo (Credential Manager + Firebase; requer configuração)
-- [ ] Sincronização com o Drive
+- [x] Backup privado automático no Google Drive (autorização separada; consulte DRIVE_BACKUP_SETUP.md)
+- [ ] Sincronização simultânea entre aparelhos
 - [ ] Busca online
 - [ ] Afinador e metrônomo
-- [ ] Diagramas de acordes e configurações de tema
+- [x] Tema e ordem das pílulas com preferências salvas
+- [ ] Diagramas de acordes
 - [ ] Assinatura de release e troca do app antigo
 
 ## Login Google
 
 Consulte [FIREBASE_SETUP.md](FIREBASE_SETUP.md) para criar o projeto, cadastrar o pacote e os certificados e configurar os secrets do Actions. Sem essa configuração, a build funciona, mas a entrada fica indisponível.
+
+## Conta, preferências e backup
+
+O dock Início abre a página padrão com a conta Google ao lado da lupa. A tela da conta inclui tema, ordem das pílulas, status do backup e restauração. Consulte [DRIVE_BACKUP_SETUP.md](DRIVE_BACKUP_SETUP.md) para ativar a API Drive e validar o consentimento em aparelho.

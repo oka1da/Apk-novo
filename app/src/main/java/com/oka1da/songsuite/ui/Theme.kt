@@ -1,6 +1,8 @@
 package com.oka1da.songsuite.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -26,6 +28,7 @@ private val Colors = darkColorScheme(
 )
 
 @Composable
-fun CifraMasterTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, content = content)
+fun CifraMasterTheme(theme: String = "dark", content: @Composable () -> Unit) {
+    val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
+    MaterialTheme(colorScheme = if (dark) Colors else lightColorScheme(), content = content)
 }

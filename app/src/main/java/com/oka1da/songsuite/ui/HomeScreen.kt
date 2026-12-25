@@ -53,6 +53,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -65,7 +67,6 @@ import com.oka1da.songsuite.data.Song
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 
-private val PILLS = listOf("Todas", "Setlists", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
 private val ACCENTS = Regex("\\p{Mn}+")
 private val CARD_MODIFIER = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
 
@@ -100,40 +101,54 @@ fun HomeScreen(
     onAddToTab: (String) -> Unit,
     focusTabId: String?,
     onTabFocused: () -> Unit,
+    homeRequest: Int, accountName: String, accountPhoto: String?, onOpenAccount: () -> Unit,
+    onSearchHistory: (List<String>) -> Unit,
 ) {
+    val pillNames = library.settings.normalized().pillOrder
+    var overview by rememberSaveable { mutableStateOf(true) }
+    var lastHomeRequest by rememberSaveable { mutableStateOf(homeRequest) }
     // "" = criando uma pílula; um id = renomeando
     var naming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val tabs = library.customTabs
     var query by rememberSaveable { mutableStateOf("") }
     // Cada aba guarda a própria pesquisa
-    var tabQueries by rememberSaveable { mutableStateOf(mapOf<Int, String>()) }
+    var tabQueries by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val pager = rememberPagerState { PILLS.size + library.customTabs.size }
+    val pager = rememberPagerState { pillNames.size + library.customTabs.size }
     val pills = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val sorted = remember(library.songs) { library.songs.sortedBy { searchable(it.title) } }
 
     val context = LocalContext.current
-    val recentSearches = remember { RecentSearches(context) }
+    val recentSearches = remember(library.settings.recentSearches) { RecentSearches(library.settings.recentSearches, onSearchHistory) }
     val focus = LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }
     val tab = pager.targetPage
-    val tabQuery = tabQueries[tab].orEmpty()
+    val tabKey = pillNames.getOrNull(tab) ?: "custom:${tabs.getOrNull(tab - pillNames.size)?.id}"
+    val tabQuery = tabQueries[tabKey].orEmpty()
 
     fun closeSearch() {
         recentSearches.add(query)
         query = ""
         onSearchingChange(false)
     }
-    BackHandler(enabled = searching || tabQuery.isNotEmpty() || pager.currentPage != 0) {
+    BackHandler(enabled = searching || !overview) {
         when {
             searching -> closeSearch()
             tabQuery.isNotEmpty() -> {
-                tabQueries = tabQueries - tab
+                tabQueries = tabQueries - tabKey
                 focus.clearFocus()
             }
-            else -> scope.launch { pager.animateScrollToPage(0) }
+            else -> { overview = true; scope.launch { pager.scrollToPage(0) } }
+        }
+    }
+    LaunchedEffect(homeRequest) {
+        if (lastHomeRequest != homeRequest) {
+            overview = true
+            onSearchingChange(false)
+            pager.scrollToPage(0)
+            lastHomeRequest = homeRequest
         }
     }
     LaunchedEffect(pager.targetPage) {
@@ -143,8 +158,9 @@ fun HomeScreen(
     LaunchedEffect(focusTabId, tabs) {
         val index = tabs.indexOfFirst { it.id == focusTabId }
         if (index >= 0) {
+            overview = false
             onTabFocused()
-            pager.scrollToPage(PILLS.size + index)
+            pager.scrollToPage(pillNames.size + index)
         }
     }
     Scaffold(
@@ -162,6 +178,7 @@ fun HomeScreen(
                         searchFocus,
                         onSearch = { recentSearches.add(query) },
                     )
+                    IconButton(onClick = onOpenAccount, modifier = Modifier.semantics { contentDescription = "Abrir conta Google" }) { AccountAvatar(accountName, accountPhoto) }
                     // Dentro do topBar porque o campo precisa existir antes do foco.
                     // O teclado só abre numa busca nova, não ao voltar de uma música.
                     LaunchedEffect(Unit) { if (query.isEmpty()) searchFocus.requestFocus() }
@@ -172,11 +189,16 @@ fun HomeScreen(
                         IconButton(onClick = onOpenMenu) { Icon(AppIcons.Menu, contentDescription = "Abrir menu") }
                     },
                     title = {
-                        PillSearch(
+                        if (overview) Text("SongSuite", fontWeight = FontWeight.Bold)
+                        else PillSearch(
                             tabQuery,
-                            { tabQueries = if (it.isEmpty()) tabQueries - tab else tabQueries + (tab to it) },
+                            { tabQueries = if (it.isEmpty()) tabQueries - tabKey else tabQueries + (tabKey to it) },
                             Modifier.fillMaxWidth().padding(end = 12.dp),
                         )
+                    },
+                    actions = {
+                        if (overview) IconButton(onClick = { onSearchingChange(true) }) { Icon(AppIcons.Search, "Pesquisar") }
+                        IconButton(onClick = onOpenAccount, modifier = Modifier.semantics { contentDescription = "Abrir conta Google" }) { AccountAvatar(accountName, accountPhoto) }
                     },
                 )
             }
@@ -236,10 +258,10 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        itemsIndexed(PILLS + tabs.map { it.name }) { index, label ->
+                        itemsIndexed(pillNames + tabs.map { it.name }) { index, label ->
                             FilterChip(
-                                selected = pager.targetPage == index,
-                                onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                                selected = !overview && pager.targetPage == index,
+                                onClick = { overview = false; scope.launch { pager.animateScrollToPage(index) } },
                                 label = { Text(label) },
                                 shape = CircleShape,
                             )
@@ -255,20 +277,25 @@ fun HomeScreen(
                             }
                         }
                     }
-                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-                        val term = searchable(tabQueries[page].orEmpty().trim())
+                    if (overview) {
+                        StartOverview(library, accountName, onOpenSong, onOpenPlaylist, onNewSong,
+                            onAll = { overview = false; scope.launch { pager.scrollToPage(pillNames.indexOf("Todas")) } },
+                            onSetlists = { overview = false; scope.launch { pager.scrollToPage(pillNames.indexOf("Setlists")) } },
+                        )
+                    } else HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                        val term = searchable(tabQueries[pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"].orEmpty().trim())
                         fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
                         Page {
                             val playlists =
-                                if (page == 1) library.playlists.filter { term in searchable(it.name) } else library.playlists
+                                if (pillNames.getOrNull(page) == "Setlists") library.playlists.filter { term in searchable(it.name) } else library.playlists
                             val noMatch = "Nada encontrado."
-                            when (page) {
-                                0 -> {
+                            when (pillNames.getOrNull(page)) {
+                                "Todas" -> {
                                     val songs = sorted.filter(::matches)
                                     header("Todas as músicas", songs.size, "+ Nova", onNewSong)
                                     songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong)
                                 }
-                                1 -> {
+                                "Setlists" -> {
                                     header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist)
                                     if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
                                     items(playlists, key = { "pl:${it.id}" }) { playlist ->
@@ -280,7 +307,7 @@ fun HomeScreen(
                                         )
                                     }
                                 }
-                                2 -> {
+                                "Favoritas" -> {
                                     val favorites = library.songsByIds(library.favorites).filter(::matches)
                                     header("Favoritas", favorites.size)
                                     songRows(
@@ -289,9 +316,9 @@ fun HomeScreen(
                                         onOpenSong,
                                     )
                                 }
-                                in PILLS.indices -> groups(PILLS[page], sorted, term, expanded, { expanded = it }, onOpenSong)
+                                "Estilo", "Afinação", "Tom", "Artista" -> groups(pillNames[page], sorted, term, expanded, { expanded = it }, onOpenSong)
                                 else -> {
-                                    val pill = tabs.getOrNull(page - PILLS.size) ?: return@Page
+                                    val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
                                     val songs = library.songsByIds(pill.songIds)
                                     val lists = library.playlists.filter { it.id in pill.playlistIds }
                                     header(pill.name, songs.size + lists.size, "+ Adicionar") { onAddToTab(pill.id) }
@@ -345,7 +372,7 @@ fun HomeScreen(
             onConfirm = {
                 deleting = null
                 // As pesquisas são guardadas por posição, que muda ao excluir
-                tabQueries = tabQueries.filterKeys { it < PILLS.size }
+                tabQueries = tabQueries.filterKeys { it in pillNames }
                 scope.launch {
                     pager.scrollToPage(0)
                     onDeleteTab(id)
@@ -471,5 +498,33 @@ private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onP
             trailingContent = { if (count > 0) TextButton(onClick = onPlay) { Text("▶") } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
+    }
+}
+
+/** Dock landing page; the pill strip deliberately has no extra "Início" pill. */
+@Composable
+private fun StartOverview(
+    library: Library, accountName: String, onSong: (Song) -> Unit, onPlaylist: (Playlist) -> Unit,
+    onNewSong: () -> Unit, onAll: () -> Unit, onSetlists: () -> Unit,
+) {
+    Page {
+        item {
+            Column(Modifier.padding(20.dp)) {
+                Text("Seu próximo palco começa aqui", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(accountName.substringBefore(' ').ifBlank { "Bem-vindo" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(onClick = onAll) { Text("${library.songs.size} cifras • Ver todas") }
+                    TextButton(onClick = onSetlists) { Text("${library.playlists.size} setlists") }
+                }
+            }
+        }
+        header("Últimas tocadas", library.recents.size)
+        songRows(library.songsByIds(library.recents).take(5), "Suas últimas cifras aparecerão aqui.", onSong)
+        header("Seus setlists", library.playlists.size, "Ver todos", onSetlists)
+        if (library.playlists.isEmpty()) empty("Crie um setlist para preparar seu repertório.")
+        items(library.playlists.take(4), key = { "overview:${it.id}" }) { playlist ->
+            PlaylistCard(playlist, library.songsOf(playlist).size, { onPlaylist(playlist) }, { onPlaylist(playlist) })
+        }
+        item { TextButton(onClick = onNewSong, modifier = Modifier.padding(16.dp)) { Text("+ Nova cifra") } }
     }
 }

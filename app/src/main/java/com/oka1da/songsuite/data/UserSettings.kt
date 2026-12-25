@@ -1,0 +1,37 @@
+package com.oka1da.songsuite.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** All durable presentation preferences live beside the library and are backed up with it. */
+data class UserSettings(
+    val theme: String = "dark",
+    val pillOrder: List<String> = DEFAULT_PILLS,
+    val readerFontSize: Int = 15,
+    val readerSpeed: Int = 3,
+    val recentSearches: List<String> = emptyList(),
+) {
+    fun normalized() = copy(
+        theme = theme.takeIf { it in listOf("dark", "light", "system") } ?: "dark",
+        pillOrder = (pillOrder.filter { it in DEFAULT_PILLS } + DEFAULT_PILLS).distinct(),
+        readerFontSize = readerFontSize.coerceIn(10, 30),
+        readerSpeed = readerSpeed.coerceIn(1, 10),
+        recentSearches = recentSearches.filter { it.isNotBlank() }.distinct().take(8),
+    )
+
+    fun toJson(): JSONObject = JSONObject().put("theme", theme).put("pillOrder", JSONArray(pillOrder))
+        .put("readerFontSize", readerFontSize).put("readerSpeed", readerSpeed)
+        .put("recentSearches", JSONArray(recentSearches))
+
+    companion object {
+        val DEFAULT_PILLS = listOf("Todas", "Setlists", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
+        fun fromJson(json: JSONObject?): UserSettings {
+            if (json == null) return UserSettings()
+            fun strings(key: String): List<String> = json.optJSONArray(key)?.let { a ->
+                List(a.length()) { a.optString(it) }
+            }.orEmpty()
+            return UserSettings(json.optString("theme", "dark"), strings("pillOrder"),
+                json.optInt("readerFontSize", 15), json.optInt("readerSpeed", 3), strings("recentSearches")).normalized()
+        }
+    }
+}
