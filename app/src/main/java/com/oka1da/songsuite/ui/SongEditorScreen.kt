@@ -359,17 +359,14 @@ fun SongEditorScreen(
             fontFamily = FontFamily.Monospace,
             fontSize = editorFontSize.sp,
             lineHeight = (editorFontSize * 1.5f).sp,
+            letterSpacing = 0.sp,
         )
     }
     val lineHeightDp = with(density) { (editorFontSize * 1.5f).sp.toDp() }
-    val charWidthPx = remember(editorFontSize, density) {
+    val charWidthPx = remember(editorTextStyle, density) {
         val measured = textMeasurer.measure(
-            text = "MMMMMMMMMM",
-            style = TextStyle(
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = editorFontSize.sp,
-            ),
+            text = "M        M",
+            style = editorTextStyle.copy(fontWeight = FontWeight.Bold),
         )
         (measured.size.width / 10f).coerceAtLeast(with(density) { (editorFontSize * 0.6f).sp.toPx() })
     }
@@ -650,14 +647,8 @@ fun SongEditorScreen(
                     val layoutForLine = lineLayouts[activeLineIdx]
                     val lineLen = lines.getOrNull(activeLineIdx)?.length ?: 0
 
-                    fun chordCenterPx(colStart: Int, colEnd: Int): Float {
-                        if (layoutForLine != null && lineLen > 0 && colStart in 0 until lineLen) {
-                            val left = layoutForLine.getBoundingBox(colStart).left
-                            val right = layoutForLine.getBoundingBox((colEnd - 1).coerceIn(colStart, lineLen - 1)).right
-                            return (left + right) / 2f
-                        }
-                        return ((colStart + colEnd) / 2f) * charWidthPx
-                    }
+                    fun chordCenterPx(colStart: Int, colEnd: Int): Float =
+                        ((colStart + colEnd) / 2f) * charWidthPx
 
                     fun targetCenterPx(col: Int): Float {
                         val boxW = (charWidthPx * 2.6f).coerceAtLeast(with(density) { 24.dp.toPx() })
@@ -1057,15 +1048,16 @@ private fun ChordAreaRow(
                     val text = currentLineText
                     val layout = currentLayout
                     val cw = currentCharWidth
+                    val layoutLen = layout?.layoutInput?.text?.length ?: 0
                     val tapped = TOKEN_REGEX.findAll(text)
                         .filter { Chords.isChord(it.value) }
                         .map { m ->
-                            val leftPx = if (layout != null && m.range.first < text.length) {
+                            val leftPx = if (layout != null && m.range.first < layoutLen) {
                                 layout.getBoundingBox(m.range.first).left
                             } else {
                                 m.range.first * cw
                             }
-                            val rightPx = if (layout != null && m.range.last < text.length) {
+                            val rightPx = if (layout != null && m.range.last < layoutLen) {
                                 layout.getBoundingBox(m.range.last).right
                             } else {
                                 (m.range.last + 1) * cw
