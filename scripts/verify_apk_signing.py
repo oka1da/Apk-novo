@@ -1,14 +1,22 @@
 """Check the APK's verified signer, not just the restored keystore file."""
 import argparse
 import hashlib
+import os
+from pathlib import Path
 import re
 import subprocess
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--apk", required=True)
 parser.add_argument("--keystore", required=True)
-parser.add_argument("--apksigner", required=True)
+parser.add_argument("--apksigner")
 args = parser.parse_args()
+if not args.apksigner:
+    tools = sorted((Path(os.environ["ANDROID_HOME"]) / "build-tools").glob("*/apksigner"),
+                   key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)])
+    if not tools:
+        raise SystemExit("apksigner não encontrado no Android SDK.")
+    args.apksigner = str(tools[-1])
 cert = subprocess.run(["keytool", "-exportcert", "-keystore", args.keystore,
                        "-storepass", "android", "-alias", "androiddebugkey"],
                       check=True, capture_output=True).stdout
