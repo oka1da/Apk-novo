@@ -63,9 +63,9 @@ jobs:
       - name: Test and build
         run: ./gradlew testDebugUnitTest assembleDebug
 
-      - name: Verify APK uses configured certificate
+      - name: Sign and verify final APK with configured certificate
         run: |
-          python scripts/verify_apk_signing.py \
+          python scripts/verify_apk_signing.py --sign \
             --apk app/build/outputs/apk/debug/app-debug.apk \
             --keystore "$SONGSUITE_DEBUG_KEYSTORE"
 

@@ -10,6 +10,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--apk", required=True)
 parser.add_argument("--keystore", required=True)
 parser.add_argument("--apksigner")
+parser.add_argument("--sign", action="store_true", help="Sign with the configured keystore before verification")
 args = parser.parse_args()
 if not args.apksigner:
     tools = sorted((Path(os.environ["ANDROID_HOME"]) / "build-tools").glob("*/apksigner"),
@@ -21,9 +22,18 @@ cert = subprocess.run(["keytool", "-exportcert", "-keystore", args.keystore,
                        "-storepass", "android", "-alias", "androiddebugkey"],
                       check=True, capture_output=True).stdout
 expected = hashlib.sha1(cert).hexdigest()
-output = subprocess.run([args.apksigner, "verify", "--print-certs", args.apk],
+apk = Path(args.apk)
+candidate = apk
+if args.sign:
+    candidate = apk.with_name(apk.stem + "-signed.apk")
+    subprocess.run([args.apksigner, "sign", "--ks", args.keystore,
+                    "--ks-key-alias", "androiddebugkey", "--ks-pass", "pass:android",
+                    "--key-pass", "pass:android", "--out", str(candidate), str(apk)], check=True)
+output = subprocess.run([args.apksigner, "verify", "--print-certs", str(candidate)],
                         check=True, capture_output=True, text=True).stdout
 signers = re.findall(r"Signer #\d+ certificate SHA-1 digest: ([a-fA-F0-9]+)", output)
 if [s.lower() for s in signers] != [expected]:
     raise SystemExit("O APK foi assinado com outro certificado. Artefato não será publicado.")
+if args.sign:
+    candidate.replace(apk)
 print("Assinatura do APK validada. SHA-1: " + ":".join(expected[i:i+2] for i in range(0, len(expected), 2)).upper())
