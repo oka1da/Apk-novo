@@ -116,14 +116,19 @@ object MetadataService {
     }
 
     private fun queryDeezer(title: String, artist: String): SongMetadata {
-        val q = if (artist.isNotEmpty()) {
+        val strict = if (artist.isNotEmpty()) {
             "track:\"${title.replace("\"", "")}\" artist:\"${artist.replace("\"", "")}\""
         } else {
             title
         }
-        val encoded = URLEncoder.encode(q, "UTF-8")
-        val body = getJson("https://api.deezer.com/search?q=$encoded&limit=3") ?: return SongMetadata()
-        val first = body.optJSONArray("data")?.optJSONObject(0) ?: return SongMetadata()
+        var body = getJson("https://api.deezer.com/search?q=${URLEncoder.encode(strict, "UTF-8")}&limit=3")
+        var first = body?.optJSONArray("data")?.optJSONObject(0)
+        if (first == null && artist.isNotEmpty()) {
+            val loose = "${title.replace("\"", "")} ${artist.replace("\"", "")}"
+            body = getJson("https://api.deezer.com/search?q=${URLEncoder.encode(loose, "UTF-8")}&limit=3")
+            first = body?.optJSONArray("data")?.optJSONObject(0)
+        }
+        if (first == null) return SongMetadata()
         var meta = parseDeezerTrackObject(first)
         val trackId = first.optLong("id")
         if (trackId > 0 && meta.bpm <= 0) {

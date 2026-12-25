@@ -151,7 +151,11 @@ data class Library(
     /** Preenche apenas metadados ausentes obtidos de APIs oficiais sem sobrescrever edições manuais. */
     fun enrichSong(id: String, metadata: SongMetadata, now: Long): Library {
         val existing = song(id) ?: return this
-        val json = existing.json.copy().put("metadataFetchedAt", now)
+        if (!metadata.hasAny()) return this
+        val json = existing.json.copy()
+        if (metadata.coverUrl.isNotBlank() || metadata.artistImageUrl.isNotBlank()) {
+            json.put("metadataFetchedAt", now)
+        }
         if ((existing.style.isBlank() || existing.style == "Outros") && metadata.style.isNotBlank()) {
             json.put("style", metadata.style)
         }

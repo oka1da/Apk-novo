@@ -39,8 +39,11 @@ class LibraryViewModel(application: Application, private val accountId: String, 
     private val backupListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         viewModelScope.launch {
             backup = backupStore.status()
-            if (key == "restoreSignal") mutex.withLock {
-                library = withContext(Dispatchers.IO) { storage.read() }
+            if (key == "restoreSignal") {
+                mutex.withLock {
+                    library = withContext(Dispatchers.IO) { storage.read() }
+                }
+                enrichPendingMetadata()
             }
         }
     }
@@ -89,12 +92,15 @@ class LibraryViewModel(application: Application, private val accountId: String, 
 
     private fun enrichPendingMetadata() {
         if (metadataJob?.isActive == true) return
-        val pending = library.songs.filter { it.needsMetadata() }.take(12)
+        val priorityIds = (library.recents + library.playlists.flatMap { it.songIds }).toSet()
+        val pending = library.songs
+            .filter { it.needsMetadata() }
+            .sortedByDescending { it.id in priorityIds }
         if (pending.isEmpty()) return
         metadataJob = viewModelScope.launch {
             for (song in pending) {
                 val meta = runCatching { MetadataService.fetchSongMetadata(song.title, song.artist) }.getOrNull()
-                if (meta != null) {
+                if (meta != null && meta.hasAny()) {
                     val now = System.currentTimeMillis()
                     mutex.withLock {
                         runCatching {
@@ -106,7 +112,7 @@ class LibraryViewModel(application: Application, private val accountId: String, 
                         }
                     }
                 }
-                delay(250)
+                delay(150)
             }
         }
     }
