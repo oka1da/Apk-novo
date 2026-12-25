@@ -248,8 +248,15 @@ private fun SectionBodyText(
                     Spacer(Modifier.height(10.dp))
                 }
             }
-            val highlighted = remember(line, lyricColor, sectionIndex, idx, onChordClick) {
-                highlightChords(line, lyricColor, "$sectionIndex:$idx", onChordClick)
+            val nextLine = bodyLines.getOrNull(idx + 1)
+            val isStandaloneChordLine = isChord && (nextLine == null || nextLine.isBlank() || Chords.isChordLine(nextLine))
+            val displayLine = if (isStandaloneChordLine) {
+                line.replace(Regex("""(?<=\S) (?=\S)"""), "   ")
+            } else {
+                line
+            }
+            val highlighted = remember(displayLine, lyricColor, sectionIndex, idx, onChordClick) {
+                highlightChords(displayLine, lyricColor, "$sectionIndex:$idx", onChordClick)
             }
             Text(
                 text = highlighted,
