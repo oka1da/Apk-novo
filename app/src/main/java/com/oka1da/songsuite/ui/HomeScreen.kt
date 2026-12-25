@@ -1,6 +1,12 @@
 package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,8 +57,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +76,7 @@ import com.oka1da.songsuite.data.Library
 import com.oka1da.songsuite.data.Playlist
 import com.oka1da.songsuite.data.Song
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import java.text.Normalizer
 
 private val ACCENTS = Regex("\\p{Mn}+")
@@ -104,6 +115,7 @@ fun HomeScreen(
     onTabFocused: () -> Unit,
     homeRequest: Int, accountName: String, accountPhoto: String?, onOpenAccount: () -> Unit,
     onSearchHistory: (List<String>) -> Unit,
+    onSortChange: (String, String) -> Unit,
     drawerOpen: Boolean = false,
 ) {
     val savedPills = library.settings.normalized().pillOrder
@@ -121,7 +133,9 @@ fun HomeScreen(
     val pager = rememberPagerState { 1 + pillNames.size + library.customTabs.size }
     val pills = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val sorted = remember(library.songs) { library.songs.sortedBy { searchable(it.title) } }
+    val sorted = remember(library.songs) { sortedSongs(library.songs, "az") }
+    var collapsedTabs by remember { mutableStateOf(mapOf<String, Boolean>()) }
+    var pageReset by rememberSaveable { mutableIntStateOf(0) }
 
     val recentSearches = remember(library.settings.recentSearches) { RecentSearches(library.settings.recentSearches, onSearchHistory) }
     val focus = LocalFocusManager.current
@@ -130,6 +144,9 @@ fun HomeScreen(
     val tab = pager.targetPage - 1
     val tabKey = pillNames.getOrNull(tab) ?: "custom:${tabs.getOrNull(tab - pillNames.size)?.id}"
     val tabQuery = tabQueries[tabKey].orEmpty()
+    val activePill = pillNames.getOrNull(tab) ?: tabs.getOrNull(tab - pillNames.size)?.name.orEmpty()
+    val sortMode = library.settings.pillSorts[tabKey] ?: "az"
+    val sortAtTop = !overview && collapsedTabs[tabKey] == true
 
     fun closeSearch() {
         recentSearches.add(query)
@@ -152,6 +169,8 @@ fun HomeScreen(
             selectedGroupName = null
             selectedGroupPill = null
             tabQueries = emptyMap()
+            collapsedTabs = emptyMap()
+            pageReset++
             query = ""
             onSearchingChange(false)
             pager.scrollToPage(0)
@@ -211,6 +230,11 @@ fun HomeScreen(
                         if (overview) IconButton(onClick = onOpenAccount,
                             modifier = Modifier.semantics { contentDescription = if (accountName == "Convidado") "Abrir perfil local" else "Abrir conta Google" }) {
                             AccountAvatar(accountName, accountPhoto)
+                        }
+                        AnimatedVisibility(visible = sortAtTop,
+                            enter = expandHorizontally(tween(240)) + fadeIn(tween(220)),
+                            exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160))) {
+                            PillSortMenu(activePill, sortMode) { onSortChange(tabKey, it) }
                         }
                     },
                 )
@@ -300,20 +324,30 @@ fun HomeScreen(
                         val page = outerPage - 1
                         val term = searchable(tabQueries[pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"].orEmpty().trim())
                         fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
-                        Page(contentKey = "${pillNames.getOrNull(page)}:${selectedGroupName.takeIf { selectedGroupPill == pillNames.getOrNull(page) }}") {
+                        val pageKey = pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"
+                        val pagePill = pillNames.getOrNull(page) ?: tabs.getOrNull(page - pillNames.size)?.name.orEmpty()
+                        val pageSort = library.settings.pillSorts[pageKey] ?: "az"
+                        val sortAction: @Composable () -> Unit = {
+                            PillSortMenu(pagePill, pageSort) { onSortChange(pageKey, it) }
+                        }
+                        val contentKey = "$pageReset:$pageKey:${selectedGroupName.takeIf { selectedGroupPill == pagePill }}"
+                        Page(contentKey = contentKey, onScrollChanged = { scrolled ->
+                            if (collapsedTabs[pageKey] != scrolled) collapsedTabs = collapsedTabs + (pageKey to scrolled)
+                        }) {
                             val playlists =
                                 if (pillNames.getOrNull(page) == "Setlists") library.playlists.filter { term in searchable(it.name) } else library.playlists
                             val noMatch = "Nada encontrado."
                             when (pillNames.getOrNull(page)) {
                                 "Todas" -> {
-                                    val songs = sorted.filter(::matches)
-                                    header("Todas as músicas", songs.size, "+ Nova", onNewSong)
+                                    val songs = sortedSongs(library.songs.filter(::matches), pageSort, library.recents)
+                                    header("Todas as músicas", songs.size, "+ Nova", onNewSong, sortAction)
                                     songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong)
                                 }
                                 "Setlists" -> {
-                                    header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist)
+                                    val orderedPlaylists = sortedPlaylists(playlists, pageSort)
+                                    header("Meus setlists", playlists.size, "+ Novo", onNewPlaylist, sortAction)
                                     if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
-                                    items(playlists, key = { "pl:${it.id}" }) { playlist ->
+                                    items(orderedPlaylists, key = { "pl:${it.id}" }) { playlist ->
                                         PlaylistCard(
                                             playlist,
                                             library.songsOf(playlist).size,
@@ -323,8 +357,8 @@ fun HomeScreen(
                                     }
                                 }
                                 "Favoritas" -> {
-                                    val favorites = library.songsByIds(library.favorites).filter(::matches)
-                                    header("Favoritas", favorites.size)
+                                    val favorites = sortedSongs(library.songsByIds(library.favorites).filter(::matches), pageSort, library.recents)
+                                    header("Favoritas", favorites.size, sort = sortAction)
                                     songRows(
                                         favorites,
                                         if (term.isEmpty()) "Toque em ☆ numa cifra para favoritar." else noMatch,
@@ -332,7 +366,7 @@ fun HomeScreen(
                                     )
                                 }
                                 "Estilo", "Afinação", "Tom", "Artista" -> groups(
-                                    pillNames[page], sorted, term,
+                                    pillNames[page], sorted, term, pageSort, sortAction,
                                     selectedGroupName.takeIf { selectedGroupPill == pillNames[page] },
                                     onSelect = { name -> selectedGroupPill = pillNames[page]; selectedGroupName = name },
                                     onBack = { selectedGroupPill = null; selectedGroupName = null },
@@ -340,9 +374,9 @@ fun HomeScreen(
                                 )
                                 else -> {
                                     val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
-                                    val songs = library.songsByIds(pill.songIds)
-                                    val lists = library.playlists.filter { it.id in pill.playlistIds }
-                                    header(pill.name, songs.size + lists.size, "+ Adicionar") { onAddToTab(pill.id) }
+                                    val songs = sortedSongs(library.songsByIds(pill.songIds), pageSort, library.recents)
+                                    val lists = sortedPlaylists(library.playlists.filter { it.id in pill.playlistIds }, pageSort)
+                                    header(pill.name, songs.size + lists.size, "+ Adicionar", { onAddToTab(pill.id) }, sortAction)
                                     item(key = "actions:${pill.id}") {
                                         Row(Modifier.padding(horizontal = 4.dp)) {
                                             TextButton(onClick = { naming = pill.id }) { Text("Renomear") }
@@ -430,6 +464,8 @@ private fun LazyListScope.groups(
     pill: String,
     songs: List<Song>,
     term: String,
+    sortMode: String,
+    sortAction: @Composable () -> Unit,
     selectedGroup: String?,
     onSelect: (String) -> Unit,
     onBack: () -> Unit,
@@ -438,10 +474,9 @@ private fun LazyListScope.groups(
     val groups = songs
         .filter { term in searchable("${it.title} ${it.artist} ${groupLabel(pill, it)}") }
         .groupBy { groupLabel(pill, it) }
-        .toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
 
     if (selectedGroup != null) {
-        val members = groups[selectedGroup].orEmpty()
+        val members = sortedSongs(groups[selectedGroup].orEmpty(), if (sortMode == "za") "za" else "az")
         item(key = "group-detail:$pill:$selectedGroup") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -450,16 +485,19 @@ private fun LazyListScope.groups(
                 }
                 Text(selectedGroup, modifier = Modifier.padding(start = 48.dp),
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(songCount(members.size), modifier = Modifier.padding(start = 48.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(start = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(songCount(members.size), modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    sortAction()
+                }
             }
         }
         songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen)
         return
     }
-    header(pill, groups.size)
+    header(pill, groups.size, sort = sortAction)
     if (groups.isEmpty()) empty(if (term.isEmpty()) "Nenhuma música ainda." else "Nada encontrado.")
-    groups.forEach { (name, members) ->
+    sortedGroups(groups, sortMode).forEach { (name, members) ->
         val id = "$pill:$name"
         item(key = id) {
             Card(
@@ -490,13 +528,21 @@ private fun SongCard(song: Song, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Page(contentKey: Any = Unit, content: LazyListScope.() -> Unit) {
+private fun Page(contentKey: Any = Unit, onScrollChanged: (Boolean) -> Unit = {}, content: LazyListScope.() -> Unit) {
     key(contentKey) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 104.dp), content = content) // espaço do dock
+        val state = rememberLazyListState()
+        val currentOnScrollChanged by rememberUpdatedState(onScrollChanged)
+        LaunchedEffect(state) {
+            snapshotFlow { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 72 }
+                .collect { currentOnScrollChanged(it) }
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = state,
+            contentPadding = PaddingValues(bottom = 104.dp), content = content) // espaço do dock
     }
 }
 
-private fun LazyListScope.header(title: String, count: Int, action: String? = null, onAction: () -> Unit = {}) {
+private fun LazyListScope.header(title: String, count: Int, action: String? = null,
+    onAction: () -> Unit = {}, sort: (@Composable () -> Unit)? = null) {
     item(key = "header:$title") {
         Row(
             // Altura mínima igual com ou sem botão, para as margens das seções ficarem iguais
@@ -505,6 +551,7 @@ private fun LazyListScope.header(title: String, count: Int, action: String? = nu
         ) {
             Text("$title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (action != null) TextButton(onClick = onAction) { Text(action) }
+            sort?.invoke()
         }
     }
 }

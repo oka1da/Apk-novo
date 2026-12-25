@@ -337,6 +337,9 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 homeRequest = homeRequest, accountName = accountName, accountPhoto = accountPhoto,
                                 onOpenAccount = { accountOpen = true },
                                 onSearchHistory = { terms -> viewModel.update { it.copy(settings = it.settings.copy(recentSearches = terms)) } },
+                                onSortChange = { pill, mode -> viewModel.update { current ->
+                                    current.copy(settings = current.settings.copy(pillSorts = current.settings.pillSorts + (pill to mode)))
+                                } },
                                 drawerOpen = drawer.isOpen,
                             )
                         }
