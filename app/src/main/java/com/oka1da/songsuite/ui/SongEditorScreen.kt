@@ -751,6 +751,7 @@ fun SongEditorScreen(
             onDismissRequest = { showDetails = false },
             sheetState = sheetState,
             dragHandle = null,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),

@@ -649,6 +649,7 @@ fun HomeScreen(
             onDismissRequest = { contextSongId = null },
             sheetState = sheetState,
             dragHandle = null,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
@@ -677,8 +678,13 @@ fun HomeScreen(
                             Icon(AppIcons.Close, contentDescription = "Fechar")
                         }
                     },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 SheetActionRow(AppIcons.Note, "Abrir cifra") {
                     contextSongId = null
                     onOpenSong(song)
@@ -732,6 +738,7 @@ fun HomeScreen(
             onDismissRequest = { contextPlaylistId = null },
             sheetState = sheetState,
             dragHandle = null,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
@@ -755,8 +762,13 @@ fun HomeScreen(
                             Icon(AppIcons.Close, contentDescription = "Fechar")
                         }
                     },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 if (songs.isNotEmpty()) {
                     SheetActionRow(AppIcons.Note, "Tocar setlist") {
                         contextPlaylistId = null
@@ -807,6 +819,7 @@ fun HomeScreen(
             onDismissRequest = { pickingPlaylistSongId = null },
             sheetState = sheetState,
             dragHandle = null,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
@@ -835,7 +848,11 @@ fun HomeScreen(
                         Icon(AppIcons.Close, contentDescription = "Fechar")
                     }
                 }
-                HorizontalDivider()
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 library.playlists.forEach { playlist ->
                     val plSongs = library.songsOf(playlist)
                     ListItem(
@@ -844,13 +861,18 @@ fun HomeScreen(
                         },
                         headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(songCount(plSongs.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clickable {
                             pickingPlaylistSongId = null
                             onAddSongToPlaylist(song, playlist)
                         },
                     )
                 }
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 SheetActionRow(AppIcons.NewPlaylist, "Criar novo setlist com esta música") {
                     pickingPlaylistSongId = null
                     onCreatePlaylistWithSong(song)
@@ -1001,6 +1023,7 @@ private fun SheetActionRow(icon: ImageVector, label: String, destructive: Boolea
     ListItem(
         leadingContent = { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) },
         headlineContent = { Text(label, color = tint, fontWeight = FontWeight.Medium) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),
     )
 }
