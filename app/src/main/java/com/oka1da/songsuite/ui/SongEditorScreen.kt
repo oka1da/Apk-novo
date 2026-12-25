@@ -566,7 +566,13 @@ fun SongEditorScreen(
                             ),
                             visualTransformation = visualTransformation,
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                            cursorBrush = SolidColor(HIGHLIGHT_ORANGE),
+                            cursorBrush = SolidColor(
+                                if (editorFocused && (clickedChord != null || chordBalloonOpen || replacingChord != null)) {
+                                    Color.Transparent
+                                } else {
+                                    HIGHLIGHT_ORANGE
+                                },
+                            ),
                             decorationBox = { field ->
                                 if (content.isEmpty()) {
                                     Text(
