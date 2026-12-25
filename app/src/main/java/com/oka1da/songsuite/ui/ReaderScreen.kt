@@ -64,9 +64,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -79,11 +82,12 @@ private val READER_KEY_BLUE = Color(0xFF38BDF8)
 
 private data class SongSection(val label: String?, val body: String)
 
-private val BRACKET_SECTION = Regex("""^\[([^\]]+)]\s*$""")
-private val COLON_SECTION = Regex(
-    """^(intro|introdução|introducao|solo|refrão|refrao|ponte|final|base|riff|parte\s*\d*|primeira\s+parte|segunda\s+parte|terceira\s+parte|pré-refrão|pre-refrao|verso|estrofe|passagem|interlúdio|interludio|coda|outro)\s*:\s*(.*)$""",
-    RegexOption.IGNORE_CASE,
-)
+private val BRACKET_SECTION = Regex("""^\[([^\]]+)]\s*(.*)$""")
+private val SECTION_KEYWORDS =
+    """intro|introdução|introducao|solo|refrão|refrao|ponte|final|base|riff|tab|parte\s*\d*|primeira\s+parte|segunda\s+parte|terceira\s+parte|quarta\s+parte|pré-refrão|pre-refrao|verso\s*\d*|estrofe\s*\d*|passagem|interlúdio|interludio|coda|outro|bridge|chorus|verse\s*\d*"""
+private val COLON_SECTION = Regex("""^($SECTION_KEYWORDS)\s*:\s*(.*)$""", RegexOption.IGNORE_CASE)
+private val BARE_SECTION = Regex("""^(?:($SECTION_KEYWORDS)|\(($SECTION_KEYWORDS)\))\s*$""", RegexOption.IGNORE_CASE)
+private val KEY_META_LINE = Regex("""^(?:\[)?(?:tom(?:\s+original)?|key)\s*:.*$""", RegexOption.IGNORE_CASE)
 
 private fun splitSections(content: String): List<SongSection> {
     val lines = content.split('\n')
@@ -99,10 +103,16 @@ private fun splitSections(content: String): List<SongSection> {
 
     for (raw in lines) {
         val trimmed = raw.trim()
+        // Remove linha "Tom: ..." duplicada no topo da cifra (já exibida no cabeçalho)
+        if (result.isEmpty() && currentLabel == null && buffer.isEmpty() && KEY_META_LINE.matches(trimmed)) {
+            continue
+        }
         val bracket = BRACKET_SECTION.matchEntire(trimmed)
         if (bracket != null) {
             flush()
             currentLabel = bracket.groupValues[1].trim()
+            val rest = bracket.groupValues[2].trimEnd()
+            if (rest.isNotEmpty()) buffer += rest
             continue
         }
         val colon = COLON_SECTION.matchEntire(trimmed)
@@ -113,9 +123,13 @@ private fun splitSections(content: String): List<SongSection> {
             if (rest.isNotEmpty()) buffer += rest
             continue
         }
-        if (trimmed.isEmpty() && currentLabel != null && buffer.isNotEmpty()) {
+        val bare = BARE_SECTION.matchEntire(trimmed)
+        if (bare != null) {
             flush()
-            currentLabel = null
+            currentLabel = (bare.groupValues[1].ifBlank { bare.groupValues[2] }).trim()
+            continue
+        }
+        if (trimmed.isEmpty() && buffer.isEmpty()) {
             continue
         }
         buffer += raw
@@ -392,44 +406,137 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
     val startFret = if (maxFret > 4) minFret else 1
     val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
     val dotColor = dotHighlight ?: MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.size(width = if (stringCount == 6) 48.dp else 40.dp, height = 56.dp)) {
-        val topPad = 10.dp.toPx()
-        val bottomPad = 4.dp.toPx()
-        val hPad = 4.dp.toPx()
-        val gridW = size.width - hPad * 2
+    val fingerTextColor = if (dotHighlight != null) Color.Black else MaterialTheme.colorScheme.surface
+    val fretLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val textMeasurer = rememberTextMeasurer()
+
+    // Detecta pestana (2+ cordas na menor casa pressionada sem corda solta no meio)
+    val barreRange: IntRange? = remember(frets) {
+        val minPos = frets.filter { it > 0 }.minOrNull() ?: return@remember null
+        val atMin = frets.indices.filter { frets[it] == minPos }
+        if (atMin.size < 2) return@remember null
+        val first = atMin.first()
+        val last = atMin.last()
+        val hasOpenInside = (first..last).any { frets[it] == 0 }
+        if (!hasOpenInside) first..last else null
+    }
+
+    // Atribui dedos (1..4) de forma natural: pestana usa dedo 1; demais ordenados por casa e corda
+    val fingerMap: Map<Int, Int> = remember(frets, barreRange) {
+        val map = mutableMapOf<Int, Int>()
+        var nextFinger = if (barreRange != null) 2 else 1
+        val barreFret = if (barreRange != null) frets[barreRange.first] else -1
+        frets.indices
+            .filter { s ->
+                val f = frets[s]
+                f > 0 && !(barreRange != null && s in barreRange && f == barreFret)
+            }
+            .sortedWith(compareBy<Int> { frets[it] }.thenBy { it })
+            .forEach { s ->
+                map[s] = nextFinger.coerceAtMost(4)
+                nextFinger++
+            }
+        map
+    }
+
+    val canvasWidth = if (stringCount == 6) 62.dp else 52.dp
+    Canvas(Modifier.size(width = canvasWidth, height = 66.dp)) {
+        val topPad = 12.dp.toPx()
+        val bottomPad = 5.dp.toPx()
+        val leftPad = if (startFret > 1) 14.dp.toPx() else 7.dp.toPx()
+        val rightPad = 7.dp.toPx()
+        val gridW = size.width - leftPad - rightPad
         val gridH = size.height - topPad - bottomPad
         val colStep = gridW / (stringCount - 1).coerceAtLeast(1).toFloat()
         val rowStep = gridH / 4f
 
+        // Indicação da casa inicial (ex.: 3ª) quando acima da 4ª casa
+        if (startFret > 1) {
+            val labelLayout = textMeasurer.measure(
+                text = "${startFret}ª",
+                style = TextStyle(color = fretLabelColor, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold),
+            )
+            drawText(
+                textLayoutResult = labelLayout,
+                topLeft = Offset(
+                    (leftPad - labelLayout.size.width - 2.dp.toPx()).coerceAtLeast(0f),
+                    topPad + rowStep * 0.5f - labelLayout.size.height / 2f,
+                ),
+            )
+        }
+
+        // Cordas verticais
         for (s in 0 until stringCount) {
-            val x = hPad + s * colStep
+            val x = leftPad + s * colStep
             drawLine(lineColor, Offset(x, topPad), Offset(x, topPad + gridH), strokeWidth = 1.dp.toPx())
         }
+        // Trastes horizontais
         for (f in 0..4) {
             val y = topPad + f * rowStep
-            val stroke = if (f == 0 && startFret == 1) 2.5.dp.toPx() else 1.dp.toPx()
-            drawLine(lineColor, Offset(hPad, y), Offset(hPad + gridW, y), strokeWidth = stroke)
+            val stroke = if (f == 0 && startFret == 1) 2.8.dp.toPx() else 1.dp.toPx()
+            drawLine(lineColor, Offset(leftPad, y), Offset(leftPad + gridW, y), strokeWidth = stroke)
         }
+
+        // Desenha pestana (barre) se houver
+        val barreFretVal = barreRange?.let { frets[it.first] }
+        if (barreRange != null && barreFretVal != null) {
+            val rel = barreFretVal - startFret + 1
+            if (rel in 1..4) {
+                val cy = topPad + (rel - 0.5f) * rowStep
+                val barH = 9.5.dp.toPx()
+                val x1 = leftPad + barreRange.first * colStep - barH / 2f
+                val x2 = leftPad + barreRange.last * colStep + barH / 2f
+                drawRoundRect(
+                    color = dotColor,
+                    topLeft = Offset(x1, cy - barH / 2f),
+                    size = Size(x2 - x1, barH),
+                    cornerRadius = CornerRadius(barH / 2f, barH / 2f),
+                )
+                val numLayout = textMeasurer.measure(
+                    text = "1",
+                    style = TextStyle(color = fingerTextColor, fontSize = 7.5.sp, fontWeight = FontWeight.Bold),
+                )
+                drawText(
+                    textLayoutResult = numLayout,
+                    topLeft = Offset((x1 + x2) / 2f - numLayout.size.width / 2f, cy - numLayout.size.height / 2f),
+                )
+            }
+        }
+
+        // Marcadores (X / O) e dedos com numeração
+        val dotRadius = 4.9.dp.toPx()
         for (s in 0 until stringCount) {
-            val x = hPad + s * colStep
+            val x = leftPad + s * colStep
             val fret = frets[s]
             if (fret == -1) {
-                val r = 2.2.dp.toPx()
-                val cy = topPad - 5.dp.toPx()
+                val r = 2.4.dp.toPx()
+                val cy = topPad - 6.dp.toPx()
                 drawLine(lineColor, Offset(x - r, cy - r), Offset(x + r, cy + r), strokeWidth = 1.2.dp.toPx())
                 drawLine(lineColor, Offset(x - r, cy + r), Offset(x + r, cy - r), strokeWidth = 1.2.dp.toPx())
             } else if (fret == 0) {
                 drawCircle(
                     if (dotHighlight != null) dotHighlight else lineColor,
                     radius = 2.6.dp.toPx(),
-                    center = Offset(x, topPad - 5.dp.toPx()),
+                    center = Offset(x, topPad - 6.dp.toPx()),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()),
                 )
             } else {
+                if (barreRange != null && s in barreRange && fret == barreFretVal) continue
                 val rel = fret - startFret + 1
                 if (rel in 1..4) {
                     val cy = topPad + (rel - 0.5f) * rowStep
-                    drawCircle(dotColor, radius = 3.8.dp.toPx(), center = Offset(x, cy))
+                    drawCircle(dotColor, radius = dotRadius, center = Offset(x, cy))
+                    val finger = fingerMap[s]
+                    if (finger != null && dotHighlight == null) {
+                        val numLayout = textMeasurer.measure(
+                            text = finger.toString(),
+                            style = TextStyle(color = fingerTextColor, fontSize = 7.5.sp, fontWeight = FontWeight.Bold),
+                        )
+                        drawText(
+                            textLayoutResult = numLayout,
+                            topLeft = Offset(x - numLayout.size.width / 2f, cy - numLayout.size.height / 2f),
+                        )
+                    }
                 }
             }
         }
