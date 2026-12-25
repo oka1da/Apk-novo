@@ -4,6 +4,8 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -1185,8 +1187,8 @@ fun ReaderScreen(
             // Seta de voltar fixa no canto superior esquerdo quando o cabeçalho está oculto
             AnimatedVisibility(
                 visible = !headerVisible,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = fadeIn(animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)),
+                exit = fadeOut(animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
@@ -1200,8 +1202,16 @@ fun ReaderScreen(
             // Cabeçalho flutuante (overlay) que volta por cima do conteúdo sem empurrar nada
             AnimatedVisibility(
                 visible = headerVisible,
-                enter = slideInVertically { -it } + fadeIn(),
-                exit = slideOutVertically { -it } + fadeOut(),
+                enter = slideInVertically(
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                ) { -it } + fadeIn(
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                ),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                ) { -it } + fadeOut(
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                ),
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 TopAppBar(
