@@ -44,6 +44,7 @@ private val DOCK_HEIGHT = 86.dp
 @Composable
 fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmail: String, accountPhoto: String?, guest: Boolean = false, onSignOut: () -> Unit) {
     var accountOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var homeRequest by rememberSaveable { mutableIntStateOf(0) }
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
     // Setlist de onde a música foi aberta, para oferecer a próxima
@@ -136,17 +137,21 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
             DrawerAction.Export -> if (!viewModel.loading) exporter.launch("ciframaster-backup.json")
             DrawerAction.Share -> shareApp(context)
             DrawerAction.Rate -> rateApp(context)
-            DrawerAction.Settings -> accountOpen = true
+            DrawerAction.Settings -> settingsOpen = true
             DrawerAction.Help, DrawerAction.Privacy, DrawerAction.About -> dialog = action
         }
     }
 
     // Arrastar só fecha o menu, para não disputar o gesto com as abas
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = drawer.isOpen,
         drawerContent = { AppDrawer(::onDrawerAction, onClose = { scope.launch { drawer.close() } },
-            accountName = accountName, accountEmail = accountEmail, onSignOut = onSignOut) },
+            accountName = accountName, accountEmail = accountEmail, onSignOut = onSignOut,
+            onAccount = { accountOpen = true }, theme = library.settings.theme,
+            onTheme = { mode -> viewModel.update { it.copy(settings = it.settings.copy(theme = mode)) } },
+            drawerOpen = drawer.isOpen) },
     ) {
         Box(Modifier.fillMaxSize()) {
             val editingSong = editSongId
@@ -156,6 +161,14 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
             val pickingTab = library.customTabs.firstOrNull { it.id == pickingTabId }
 
             when {
+                settingsOpen -> AppSettingsScreen(
+                    library = library,
+                    onSettings = { settings -> viewModel.update { it.copy(settings = settings.normalized()) } },
+                    onCustomTabs = { from, to -> viewModel.update { current ->
+                        current.copy(customTabs = current.customTabs.toMutableList().apply { add(to, removeAt(from)) })
+                    } },
+                    onBack = { settingsOpen = false },
+                )
                 accountOpen -> AccountScreen(
                     name = accountName, email = accountEmail, photo = accountPhoto, library = library,
                     backup = viewModel.backup, authorizing = viewModel.authorizingDrive,
@@ -313,6 +326,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                 homeRequest = homeRequest, accountName = accountName, accountPhoto = accountPhoto,
                                 onOpenAccount = { accountOpen = true },
                                 onSearchHistory = { terms -> viewModel.update { it.copy(settings = it.settings.copy(recentSearches = terms)) } },
+                                drawerOpen = drawer.isOpen,
                             )
                         }
                     } else if (dockTab == DockTab.Queue) {

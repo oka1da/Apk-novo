@@ -53,3 +53,7 @@ O dock Início abre a página inicial de resumo. A primeira pílula é Todas; a 
 ## Entrada e permissões
 
 Na primeira entrada com Google ou no modo local, o app apresenta os termos de uso e a responsabilidade pelo conteúdo protegido por direitos autorais. Depois, oferece a permissão de microfone para busca por voz. Importação e exportação usam o seletor de arquivos do Android, sem permissão de armazenamento amplo. A área de transferência não tem uma permissão geral no Android; o usuário cola conteúdo quando desejar. Dados criados no modo local ficam separados da conta Google: para transferi-los, exporte o backup local e importe-o após entrar.
+
+## Primeira etapa de paridade com Capacitor
+
+O menu lateral nativo usa páginas animadas para Adicionar ou importar e Backup e restauração. Configurações abre uma tela própria com Tema e Tela inicial. O modo claro segue a paleta principal do app Capacitor; o modo escuro mantém a paleta OLED. Em Tela inicial, Todas e Setlists ficam no começo da barra; as outras pílulas e as personalizadas podem ser reordenadas. O botão Voltar do Android retorna da categoria de configurações, volta do submenu ou fecha o menu antes de voltar da pílula. A tela Início continua acessível pelo dock e a troca para as pílulas tem transição.

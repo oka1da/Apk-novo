@@ -1,6 +1,11 @@
 package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,8 +108,10 @@ fun HomeScreen(
     onTabFocused: () -> Unit,
     homeRequest: Int, accountName: String, accountPhoto: String?, onOpenAccount: () -> Unit,
     onSearchHistory: (List<String>) -> Unit,
+    drawerOpen: Boolean = false,
 ) {
-    val pillNames = com.oka1da.songsuite.data.UserSettings.DEFAULT_PILLS
+    val savedPills = library.settings.normalized().pillOrder
+    val pillNames = listOf("Todas", "Setlists") + savedPills.filter { it != "Todas" && it != "Setlists" }
     var overview by rememberSaveable { mutableStateOf(true) }
     var lastHomeRequest by rememberSaveable { mutableStateOf(homeRequest) }
     // "" = criando uma pílula; um id = renomeando
@@ -133,7 +140,7 @@ fun HomeScreen(
         query = ""
         onSearchingChange(false)
     }
-    BackHandler(enabled = searching || !overview) {
+    BackHandler(enabled = (searching || !overview) && !drawerOpen) {
         when {
             searching -> closeSearch()
             tabQuery.isNotEmpty() -> {
@@ -279,7 +286,10 @@ fun HomeScreen(
                             }
                         }
                     }
-                    if (overview) {
+                    AnimatedContent(targetState = overview, modifier = Modifier.fillMaxSize(),
+                        transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(140))) },
+                        label = "Início e pílulas") { showingOverview ->
+                    if (showingOverview) {
                         StartOverview(library, accountName, onOpenSong, onOpenPlaylist, onNewSong,
                             onAll = { overview = false; scope.launch { pager.scrollToPage(pillNames.indexOf("Todas")) } },
                             onSetlists = { overview = false; scope.launch { pager.scrollToPage(pillNames.indexOf("Setlists")) } },
@@ -349,6 +359,7 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
@@ -520,8 +531,11 @@ private fun StartOverview(
                 }
             }
         }
-        header("Últimas tocadas", library.recents.size)
-        songRows(library.songsByIds(library.recents).take(5), "Suas últimas cifras aparecerão aqui.", onSong)
+        if (library.settings.showRecent) {
+            header("Últimas tocadas", library.recents.size)
+            songRows(library.songsByIds(library.recents).take(library.settings.normalized().recentDefaultCount),
+                "Suas últimas cifras aparecerão aqui.", onSong)
+        }
         header("Seus setlists", library.playlists.size, "Ver todos", onSetlists)
         if (library.playlists.isEmpty()) empty("Crie um setlist para preparar seu repertório.")
         items(library.playlists.take(4), key = { "overview:${it.id}" }) { playlist ->

@@ -48,6 +48,13 @@ class BackupArchiveTest {
         val current = Library(settings = UserSettings(theme = "light"))
         assertEquals("light", current.merge(Library(settings = UserSettings(theme = "dark"))).settings.theme)
     }
+    @Test fun homePreferencesAndPillOrderSurviveBackup() {
+        val settings = UserSettings(pillOrder = listOf("Todas", "Setlists", "Tom", "Favoritas", "Estilo", "Afinação", "Artista"),
+            showRecent = false, recentDefaultCount = 6)
+        val (restored, _) = BackupArchive.decode("u", BackupArchive.encode("u", Library(settings = settings), 5))
+        assertEquals(settings, restored.settings)
+        assertEquals(4, UserSettings.fromJson(JSONObject("""{"recentDefaultCount":99}""")).recentDefaultCount)
+    }
     @Test fun oversizedArchivesAreRejectedBeforeUpload() {
         val library = Library.fromJson(org.json.JSONObject().put("songs", org.json.JSONArray().put(
             org.json.JSONObject().put("id", "large").put("content", "x".repeat(BackupArchive.MAX_BYTES))

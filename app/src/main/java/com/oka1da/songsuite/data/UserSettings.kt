@@ -10,6 +10,8 @@ data class UserSettings(
     val readerFontSize: Int = 15,
     val readerSpeed: Int = 3,
     val recentSearches: List<String> = emptyList(),
+    val showRecent: Boolean = true,
+    val recentDefaultCount: Int = 4,
 ) {
     fun normalized() = copy(
         theme = theme.takeIf { it in listOf("dark", "light", "system") } ?: "dark",
@@ -17,11 +19,13 @@ data class UserSettings(
         readerFontSize = readerFontSize.coerceIn(10, 30),
         readerSpeed = readerSpeed.coerceIn(1, 10),
         recentSearches = recentSearches.filter { it.isNotBlank() }.distinct().take(8),
+        recentDefaultCount = recentDefaultCount.takeIf { it in listOf(2, 4, 6) } ?: 4,
     )
 
     fun toJson(): JSONObject = JSONObject().put("theme", theme).put("pillOrder", JSONArray(pillOrder))
         .put("readerFontSize", readerFontSize).put("readerSpeed", readerSpeed)
         .put("recentSearches", JSONArray(recentSearches))
+        .put("showRecent", showRecent).put("recentDefaultCount", recentDefaultCount)
 
     companion object {
         val DEFAULT_PILLS = listOf("Todas", "Setlists", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
@@ -31,7 +35,8 @@ data class UserSettings(
                 List(a.length()) { a.optString(it) }
             }.orEmpty()
             return UserSettings(json.optString("theme", "dark"), strings("pillOrder"),
-                json.optInt("readerFontSize", 15), json.optInt("readerSpeed", 3), strings("recentSearches")).normalized()
+                json.optInt("readerFontSize", 15), json.optInt("readerSpeed", 3), strings("recentSearches"),
+                json.optBoolean("showRecent", true), json.optInt("recentDefaultCount", 4)).normalized()
         }
     }
 }

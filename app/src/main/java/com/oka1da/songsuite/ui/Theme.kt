@@ -27,8 +27,24 @@ private val Colors = darkColorScheme(
     surfaceContainerHighest = Surface,
 )
 
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF111111),
+    onPrimary = Color.White,
+    background = Color(0xFFE8E8ED),
+    onBackground = Color(0xFF09090B),
+    surface = Color(0xFFE8E8ED),
+    onSurface = Color(0xFF09090B),
+    surfaceVariant = Color.White,
+    onSurfaceVariant = Color(0xFF5E5E66),
+    secondaryContainer = Color.White,
+    onSecondaryContainer = Color(0xFF09090B),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFF3F3F6),
+    surfaceContainerHighest = Color(0xFFDFE0E6),
+)
+
 @Composable
 fun CifraMasterTheme(theme: String = "dark", content: @Composable () -> Unit) {
     val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
-    MaterialTheme(colorScheme = if (dark) Colors else lightColorScheme(), content = content)
+    MaterialTheme(colorScheme = if (dark) Colors else LightColors, content = content)
 }

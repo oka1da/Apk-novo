@@ -11,12 +11,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -48,6 +51,12 @@ class MainActivity : ComponentActivity() {
                 val accountId = user?.uid ?: "local-guest"
                 var accepted by remember(accountId) { mutableStateOf(prefs.getInt("terms-$accountId", 0) == 1) }
                 var accessDone by remember(accountId) { mutableStateOf(prefs.getBoolean("access-$accountId", false)) }
+                if (!accepted || !accessDone || (user == null && !guest)) SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = false
+                        isAppearanceLightNavigationBars = false
+                    }
+                }
                 val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     prefs.edit().putBoolean("access-$accountId", true).apply()
                     accessDone = true
@@ -82,6 +91,14 @@ class MainActivity : ComponentActivity() {
                         val library: LibraryViewModel = viewModel(key = accountId, factory = factory)
                         LaunchedEffect(accountId) { if (user != null) library.resumeBackup() }
                         CifraMasterTheme(library.library.settings.theme) {
+                            val lightBars = library.library.settings.theme == "light" ||
+                                (library.library.settings.theme == "system" && !isSystemInDarkTheme())
+                            SideEffect {
+                                WindowCompat.getInsetsController(window, window.decorView).apply {
+                                    isAppearanceLightStatusBars = lightBars
+                                    isAppearanceLightNavigationBars = lightBars
+                                }
+                            }
                             CifraMasterApp(library, user?.displayName ?: "Convidado", user?.email.orEmpty(), user?.photoUrl?.toString(), user == null) {
                                 library.prepareSignOut()
                                 if (user == null) {
