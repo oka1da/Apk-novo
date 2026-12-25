@@ -579,7 +579,22 @@ fun SongEditorScreen(
                                         editorFocus.requestFocus()
                                         keyboard?.show()
                                         if (pastEnd || outsideField) {
-                                            fieldState = fieldState.copy(selection = TextRange(rawOffset))
+                                            val lineStart = layout.getLineStart(line).coerceIn(0, currentContent.length)
+                                            val lineEnd = layout.getLineEnd(line, visibleEnd = true).coerceIn(lineStart, currentContent.length)
+                                            val lineText = currentContent.substring(lineStart, lineEnd)
+                                            if (pastEnd && Chords.isChordLine(lineText)) {
+                                                val charWidth = if (lineEnd > lineStart) {
+                                                    ((layout.getLineRight(line) - layout.getLineLeft(line)) / (lineEnd - lineStart))
+                                                        .coerceAtLeast(with(density) { 6.dp.toPx() })
+                                                } else {
+                                                    with(density) { (editorFontSize * 0.6f).sp.toPx() }
+                                                }
+                                                val spacesNeeded = ((localX - layout.getLineRight(line)) / charWidth).toInt().coerceIn(1, 36)
+                                                val next = currentContent.substring(0, lineEnd) + " ".repeat(spacesNeeded) + currentContent.substring(lineEnd)
+                                                fieldState = TextFieldValue(next, TextRange(lineEnd + spacesNeeded))
+                                            } else {
+                                                fieldState = fieldState.copy(selection = TextRange(rawOffset))
+                                            }
                                         }
                                     }
                                 }
