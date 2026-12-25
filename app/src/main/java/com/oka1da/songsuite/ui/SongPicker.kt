@@ -284,7 +284,7 @@ internal fun SongPicker(
                     FilterChip(
                         selected = pager.targetPage == index,
                         onClick = { scope.launch { pager.animateScrollToPage(index) } },
-                        label = { Text(name) },
+                        label = { Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium) },
                         shape = CircleShape,
                         border = null,
                         colors = pillColors,

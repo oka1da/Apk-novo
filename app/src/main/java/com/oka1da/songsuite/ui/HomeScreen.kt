@@ -410,7 +410,7 @@ fun HomeScreen(
                                 FilterChip(
                                     selected = pager.targetPage == index + 1,
                                     onClick = { scope.launch { pager.animateScrollToPage(index + 1) } },
-                                    label = { Text(label) },
+                                    label = { Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium) },
                                     shape = CircleShape,
                                     border = null,
                                     colors = pillColors,
@@ -997,7 +997,7 @@ private fun LazyListScope.header(title: String, count: Int, action: String? = nu
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(title) }
                     withStyle(
                         SpanStyle(
-                            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                            fontSize = MaterialTheme.typography.titleSmall.fontSize,
                             fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
@@ -1006,7 +1006,7 @@ private fun LazyListScope.header(title: String, count: Int, action: String? = nu
                     }
                 },
                 Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1169,14 +1169,22 @@ private fun formatTotalDuration(songs: List<Song>): String {
 
 @Composable
 private fun StackedRoundCovers(arts: List<String>) {
-    val shown = arts.take(3)
-    val count = maxOf(shown.size, 1)
-    val circleSize = 26.dp
-    val step = 16.dp
+    val count = minOf(maxOf(arts.size, 1), 3)
+    var startIndex by remember(arts) { mutableIntStateOf(0) }
+    LaunchedEffect(arts) {
+        if (arts.size > 1) {
+            while (true) {
+                delay(4000)
+                startIndex = (startIndex + 1) % arts.size
+            }
+        }
+    }
+    val circleSize = 34.dp
+    val step = 21.dp
     val ringColor = MaterialTheme.colorScheme.surfaceContainerHigh
     Box(Modifier.width(circleSize + step * (count - 1)).height(circleSize)) {
         for (i in 0 until count) {
-            val url = shown.getOrNull(i).orEmpty()
+            val url = if (arts.isEmpty()) "" else arts[(startIndex + i) % arts.size]
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1185,20 +1193,26 @@ private fun StackedRoundCovers(arts: List<String>) {
                     .size(circleSize)
                     .border(1.5.dp, ringColor, CircleShape),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        AppIcons.Note,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    if (url.isNotBlank()) {
-                        AsyncImage(
-                            model = url,
+                Crossfade(
+                    targetState = url,
+                    animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+                    label = "StackedCoverCrossfade$i",
+                ) { activeUrl ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            AppIcons.Note,
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize().clip(CircleShape),
-                            contentScale = ContentScale.Crop,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp),
                         )
+                        if (activeUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = activeUrl,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
                     }
                 }
             }
@@ -1458,7 +1472,7 @@ private fun StartOverview(
             val visibleLoose = if (expandedLoose) looseSongs else looseSongs.take(3)
             header("Sem setlist", looseSongs.size)
             nextIndex += 1
-            songRows(visibleLoose, "", onSong, onLongPressSong)
+            songRows(visibleLoose, "", onSong, onLongPressSong, keyColor = ALL_SONGS_KEY_COLOR)
             nextIndex += visibleLoose.size
             if (looseSongs.size > 3 || expandedLoose) nextIndex += 1
             expandToggle((looseSongs.size - 3).coerceAtLeast(0), expandedLoose) {
@@ -1472,7 +1486,12 @@ private fun StartOverview(
             header("Últimas tocadas", allRecentSongs.size)
             nextIndex += 1
             items(visibleRecent) { song ->
-                SongRow(song, showArt = true, onLongPress = { onLongPressSong(song) }) { onSong(song) }
+                SongRow(
+                    song,
+                    showArt = true,
+                    onLongPress = { onLongPressSong(song) },
+                    keyColor = ALL_SONGS_KEY_COLOR,
+                ) { onSong(song) }
             }
             nextIndex += visibleRecent.size
             expandToggle((allRecentSongs.size - recentLimit).coerceAtLeast(0), expandedRecent) {
