@@ -225,6 +225,7 @@ fun SongEditorScreen(
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var editorFocused by remember { mutableStateOf(false) }
+    var chordMode by remember { mutableStateOf(false) }
     var tappedPastLineEnd by remember { mutableStateOf(false) }
     var lastTapLocalX by remember { mutableStateOf<Float?>(null) }
     var chordBalloonOpen by remember { mutableStateOf(false) }
@@ -338,6 +339,7 @@ fun SongEditorScreen(
         }
         if (clickedChord == null) {
             replacingChord = null
+            chordMode = false
         }
     }
 
@@ -544,31 +546,47 @@ fun SongEditorScreen(
                                     )
                                     if (moved > touchSlopPx) return@awaitEachGesture
                                     val tap = up.position
-                                    editorFocus.requestFocus()
-                                    keyboard?.show()
-                                    val layout = currentLayout ?: return@awaitEachGesture
+                                    val layout = currentLayout ?: run {
+                                        chordMode = false
+                                        editorFocus.requestFocus()
+                                        keyboard?.show()
+                                        return@awaitEachGesture
+                                    }
                                     val localX = (tap.x - currentFieldOffset.first).coerceAtLeast(0f)
                                     val localY = (tap.y - currentFieldOffset.second).coerceAtLeast(0f)
-                                    lastTapLocalX = localX
                                     val line = layout.getLineForVerticalPosition(localY)
                                     val pastEnd = localX > layout.getLineRight(line) + edgeSlopPx
-                                    tappedPastLineEnd = pastEnd
                                     val outsideField = tap.x < currentFieldOffset.first ||
                                         tap.x > currentFieldOffset.first + layout.size.width ||
                                         tap.y > currentFieldOffset.second + layout.size.height
-                                    if (pastEnd || outsideField) {
-                                        val offset = when {
-                                            pastEnd -> layout.getLineEnd(line, visibleEnd = true)
-                                            localX < layout.getLineLeft(line) -> layout.getLineStart(line)
-                                            else -> layout.getOffsetForPosition(Offset(localX, localY))
+                                    val rawOffset = when {
+                                        pastEnd -> layout.getLineEnd(line, visibleEnd = true)
+                                        localX < layout.getLineLeft(line) -> layout.getLineStart(line)
+                                        else -> layout.getOffsetForPosition(Offset(localX, localY))
+                                    }.coerceIn(0, currentContent.length)
+                                    val tappedChord = if (!pastEnd && !outsideField) {
+                                        findChordAt(currentContent, rawOffset, allowEndEdge = false)
+                                    } else null
+                                    tappedPastLineEnd = pastEnd
+                                    if (tappedChord != null) {
+                                        chordMode = true
+                                        editorFocused = true
+                                        editorFocus.requestFocus()
+                                        keyboard?.hide()
+                                        fieldState = fieldState.copy(selection = TextRange(tappedChord.start))
+                                    } else {
+                                        chordMode = false
+                                        editorFocus.requestFocus()
+                                        keyboard?.show()
+                                        if (pastEnd || outsideField) {
+                                            fieldState = fieldState.copy(selection = TextRange(rawOffset))
                                         }
-                                        fieldState = fieldState.copy(selection = TextRange(offset.coerceIn(0, currentContent.length)))
                                     }
                                 }
                             },
                         contentAlignment = Alignment.TopCenter,
                     ) {
-                        val hideCursor = editorFocused && (clickedChord != null || chordBalloonOpen || replacingChord != null)
+                        val hideCursor = chordMode || (editorFocused && (clickedChord != null || chordBalloonOpen || replacingChord != null))
                         val selectionColors = remember(hideCursor) {
                             if (hideCursor) {
                                 TextSelectionColors(handleColor = Color.Transparent, backgroundColor = Color.Transparent)
@@ -582,6 +600,7 @@ fun SongEditorScreen(
                         CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
                             BasicTextField(
                                 value = fieldState,
+                                readOnly = chordMode,
                                 onValueChange = { updated ->
                                     val prevText = fieldState.text
                                     if (updated.text != prevText) {
