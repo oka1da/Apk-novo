@@ -57,7 +57,7 @@ fun LoginScreen(busy: Boolean, configured: Boolean, error: String?, onGoogleSign
                             Text(if (busy) "Entrando…" else "Continuar com o Google", fontWeight = FontWeight.Medium)
                         }
                         if (!configured) {
-                            Text("O login estará disponível em uma próxima atualização.",
+                            Text("Não foi possível carregar a configuração de acesso desta versão. Atualize o aplicativo ou contate o suporte.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                         if (error != null) {

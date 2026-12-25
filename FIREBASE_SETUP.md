@@ -67,3 +67,11 @@ O Firebase guarda os dados de autenticação. A exclusão de conta ainda deve se
 ## Migração do pacote antigo
 
 O novo pacote instala como outro aplicativo e não acessa o armazenamento privado do anterior. Antes de remover o app antigo, exporte o JSON; depois do login no SongSuite, use **Importar backup**. Sair da conta preserva os arquivos locais. Desinstalar/limpar dados apaga as bibliotecas locais, portanto exporte os backups necessários antes.
+
+## Diagnóstico: botão de login desativado
+
+O aviso de login indisponível indica que o APK não recebeu um `default_web_client_id` válido ou não inicializou o Firebase. Cadastrar secrets não atualiza APKs já instalados: gere e instale uma nova build.
+
+O workflow agora valida o pacote, a presença do cliente Web e a correspondência do certificado da build com o cliente OAuth Android do JSON. Os SHA reais aparecem no resumo do Actions. O cadastro deve usar esses SHA, pois uma chave diferente gera outro certificado.
+
+Se o JSON não contiver o cliente Web, habilite o provedor Google no Firebase e baixe o arquivo novamente. Como alternativa, cadastre em **GitHub → Settings → Secrets and variables → Actions → Variables** a variável `SONGSUITE_GOOGLE_WEB_CLIENT_ID`, com o Client ID do tipo **Aplicativo da Web**, do mesmo projeto. O workflow inclui esse identificador público no arquivo de configuração da build. Isso não substitui o cadastro correto do cliente Android e do SHA.

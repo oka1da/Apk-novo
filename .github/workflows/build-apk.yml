@@ -35,6 +35,7 @@ jobs:
       - name: Configure Firebase Authentication
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.SONGSUITE_GOOGLE_SERVICES_JSON }}
+          SONGSUITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.SONGSUITE_GOOGLE_WEB_CLIENT_ID }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.CIFRAMASTER_DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
@@ -43,9 +44,16 @@ jobs:
               exit 1
             fi
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            python scripts/validate_google_config.py \
+              --config app/google-services.json \
+              --keystore "$HOME/.android/debug.keystore" \
+              --summary "$GITHUB_STEP_SUMMARY"
           else
             echo "::warning::Firebase ainda não configurado. O APK será gerado com o login indisponível."
           fi
+
+      - name: Test OAuth configuration validation
+        run: python -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Test and build
         run: ./gradlew testDebugUnitTest assembleDebug

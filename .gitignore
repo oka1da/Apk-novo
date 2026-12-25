@@ -13,3 +13,5 @@ signing.properties
 
 # Firebase config is provided by the owner or CI
 app/google-services.json
+
+__pycache__/
