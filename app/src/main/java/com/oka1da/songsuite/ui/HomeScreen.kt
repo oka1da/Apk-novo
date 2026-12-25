@@ -6,6 +6,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -271,8 +272,8 @@ fun HomeScreen(
                             AccountAvatar(accountName, accountPhoto)
                         }
                         AnimatedVisibility(visible = sortAtTop,
-                            enter = expandHorizontally(tween(240)) + fadeIn(tween(220)),
-                            exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160))) {
+                            enter = expandHorizontally(tween(450, easing = FastOutSlowInEasing)) + fadeIn(tween(450, easing = FastOutSlowInEasing)),
+                            exit = shrinkHorizontally(tween(350, easing = FastOutSlowInEasing)) + fadeOut(tween(300))) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 PillSortMenu(activePill, sortMode) { onSortChange(tabKey, it) }
                                 val activeCustomId = tabs.getOrNull(tab - pillNames.size)?.id
@@ -286,173 +287,177 @@ fun HomeScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            when {
-                loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-
-                searching -> Box(Modifier.imePadding()) {
-                    val term = searchable(query.trim())
-                    Page {
-                        if (term.isEmpty()) {
-                            if (recentSearches.terms.isNotEmpty()) {
-                                item { RecentHeader(recentSearches::clear) }
-                                items(recentSearches.terms) { recent ->
-                                    RecentRow(recent, onPick = { query = recent }, onRemove = { recentSearches.remove(recent) })
-                                }
-                            }
-                        } else {
-                            val songs = sorted.filter { term in searchable("${it.title} ${it.artist}") }
-                            val playlists = library.playlists
-                                .filter {
-                                    val name = searchable(it.name)
-                                    if (term.length == 1) name.startsWith(term) else term in name
-                                }
-                                .sortedBy { searchable(it.name) }
-                            if (songs.isEmpty() && playlists.isEmpty()) empty("Nenhuma música encontrada no repertório.")
-                            if (songs.isNotEmpty()) {
-                                header("Músicas", songs.size)
-                                songRows(songs, "") {
-                                    recentSearches.add(query)
-                                    onOpenSong(it)
-                                }
-                            }
-                            if (playlists.isNotEmpty()) {
-                                header("Setlists", playlists.size)
-                                items(playlists) { playlist ->
-                                    PlaylistCard(
-                                        playlist,
-                                        library.songsOf(playlist).size,
-                                        onOpen = {
-                                            recentSearches.add(query)
-                                            onOpenPlaylist(playlist)
-                                        },
-                                        onPlay = { onPlayPlaylist(playlist) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                else -> {
-                    LazyRow(
-                        state = pills,
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        itemsIndexed(pillNames + tabs.map { it.name }) { index, label ->
-                            FilterChip(
-                                selected = pager.targetPage == index + 1,
-                                onClick = { scope.launch { pager.animateScrollToPage(index + 1) } },
-                                label = { Text(label) },
-                                shape = CircleShape,
-                            )
-                        }
-                        if (tabs.size < Library.MAX_TABS) {
-                            item {
+            if (loading) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        LazyRow(
+                            state = pills,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            itemsIndexed(pillNames + tabs.map { it.name }) { index, label ->
                                 FilterChip(
-                                    selected = false,
-                                    onClick = { naming = "" },
-                                    label = { Icon(AppIcons.Plus, contentDescription = "Nova pílula", Modifier.size(18.dp)) },
+                                    selected = pager.targetPage == index + 1,
+                                    onClick = { scope.launch { pager.animateScrollToPage(index + 1) } },
+                                    label = { Text(label) },
                                     shape = CircleShape,
                                 )
                             }
-                        }
-                    }
-                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { outerPage ->
-                        if (outerPage == 0) {
-                            StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewPlaylist,
-                                onAll = { scope.launch { pager.animateScrollToPage(1) } },
-                                onSetlists = { scope.launch { pager.animateScrollToPage(2) } },
-                            )
-                        } else {
-                        val page = outerPage - 1
-                        val term = searchable(tabQueries[pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"].orEmpty().trim())
-                        fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
-                        val pageKey = pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"
-                        val pagePill = pillNames.getOrNull(page) ?: tabs.getOrNull(page - pillNames.size)?.name.orEmpty()
-                        val pageSort = library.settings.pillSorts[pageKey] ?: "az"
-                        val sortAction: @Composable () -> Unit = {
-                            PillSortMenu(pagePill, pageSort) { onSortChange(pageKey, it) }
-                        }
-                        val pageCustomId = tabs.getOrNull(page - pillNames.size)?.id
-                        val moreAction: @Composable () -> Unit = {
-                            PillOverflowMenu(pagePill, pillOverflowOptions(pagePill, pageCustomId))
-                        }
-                        val contentKey = "$pageReset:$pageKey:${selectedGroupName.takeIf { selectedGroupPill == pagePill }}"
-                        val collapsePx = with(LocalDensity.current) { 56.dp.toPx() }
-                        Page(contentKey = contentKey, collapsePx = collapsePx, onScrollChanged = { scrolled ->
-                            if (collapsedTabs[pageKey] != scrolled) collapsedTabs = collapsedTabs + (pageKey to scrolled)
-                        }) { listState ->
-                            val headerFade: () -> Float = {
-                                if (listState.firstVisibleItemIndex > 0) 0f
-                                else (1f - listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
-                            }
-                            val playlists =
-                                if (pillNames.getOrNull(page) == "Setlists") library.playlists.filter { term in searchable(it.name) } else library.playlists
-                            val noMatch = "Nada encontrado."
-                            when (pillNames.getOrNull(page)) {
-                                "Todas" -> {
-                                    val songs = sortedSongs(library.songs.filter(::matches), pageSort, library.recents)
-                                    header("Todas as músicas", songs.size, sort = sortAction, more = moreAction, fade = headerFade)
-                                    songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong)
-                                }
-                                "Setlists" -> {
-                                    val orderedPlaylists = sortedPlaylists(playlists, pageSort)
-                                    header("Meus setlists", playlists.size, sort = sortAction, more = moreAction, fade = headerFade)
-                                    if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
-                                    items(orderedPlaylists, key = { "pl:${it.id}" }) { playlist ->
-                                        PlaylistCard(
-                                            playlist,
-                                            library.songsOf(playlist).size,
-                                            onOpen = { onOpenPlaylist(playlist) },
-                                            onPlay = { onPlayPlaylist(playlist) },
-                                        )
-                                    }
-                                }
-                                "Favoritas" -> {
-                                    val favorites = sortedSongs(library.songsByIds(library.favorites).filter(::matches), pageSort, library.recents)
-                                    header("Favoritas", favorites.size, sort = sortAction, more = moreAction, fade = headerFade)
-                                    songRows(
-                                        favorites,
-                                        if (term.isEmpty()) "Toque em ☆ numa cifra para favoritar." else noMatch,
-                                        onOpenSong,
+                            if (tabs.size < Library.MAX_TABS) {
+                                item {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { naming = "" },
+                                        label = { Icon(AppIcons.Plus, contentDescription = "Nova pílula", Modifier.size(18.dp)) },
+                                        shape = CircleShape,
                                     )
                                 }
-                                "Estilo", "Afinação", "Tom", "Artista" -> groups(
-                                    pillNames[page], sorted, term, pageSort, sortAction, moreAction,
-                                    groupMoreAction = {
-                                        PillOverflowMenu(pillNames[page], pillOverflowOptions(pillNames[page], inGroup = true))
-                                    },
-                                    fade = headerFade,
-                                    selectedGroupName.takeIf { selectedGroupPill == pillNames[page] },
-                                    onSelect = { name -> selectedGroupPill = pillNames[page]; selectedGroupName = name },
-                                    onBack = { selectedGroupPill = null; selectedGroupName = null },
-                                    onOpen = onOpenSong,
+                            }
+                        }
+                        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { outerPage ->
+                            if (outerPage == 0) {
+                                StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewPlaylist,
+                                    onAll = { scope.launch { pager.animateScrollToPage(1) } },
+                                    onSetlists = { scope.launch { pager.animateScrollToPage(2) } },
                                 )
-                                else -> {
-                                    val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
-                                    val songs = sortedSongs(library.songsByIds(pill.songIds), pageSort, library.recents)
-                                    val lists = sortedPlaylists(library.playlists.filter { it.id in pill.playlistIds }, pageSort)
-                                    header(pill.name, songs.size + lists.size, sort = sortAction, more = moreAction, fade = headerFade)
-                                    val foundLists = lists.filter { term in searchable(it.name) }
-                                    val foundSongs = songs.filter(::matches)
-                                    if (foundLists.isEmpty() && foundSongs.isEmpty()) {
-                                        empty(if (term.isEmpty()) "Pílula vazia. Use o menu (⋮) para adicionar." else noMatch)
+                            } else {
+                            val page = outerPage - 1
+                            val pageKey = pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"
+                            val rawPageQuery = tabQueries[pageKey].orEmpty()
+                            val term = searchable(rawPageQuery.trim())
+                            fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
+                            val pagePill = pillNames.getOrNull(page) ?: tabs.getOrNull(page - pillNames.size)?.name.orEmpty()
+                            val pageSort = library.settings.pillSorts[pageKey] ?: "az"
+                            val sortAction: @Composable () -> Unit = {
+                                PillSortMenu(pagePill, pageSort) { onSortChange(pageKey, it) }
+                            }
+                            val pageCustomId = tabs.getOrNull(page - pillNames.size)?.id
+                            val moreAction: @Composable () -> Unit = {
+                                PillOverflowMenu(pagePill, pillOverflowOptions(pagePill, pageCustomId))
+                            }
+                            val contentKey = "$pageReset:$pageKey:${selectedGroupName.takeIf { selectedGroupPill == pagePill }}"
+                            val collapsePx = with(LocalDensity.current) { 56.dp.toPx() }
+                            Page(contentKey = contentKey, collapsePx = collapsePx, searchQuery = rawPageQuery, onScrollChanged = { scrolled ->
+                                if (collapsedTabs[pageKey] != scrolled) collapsedTabs = collapsedTabs + (pageKey to scrolled)
+                            }) { listState ->
+                                val headerFade: () -> Float = {
+                                    if (listState.firstVisibleItemIndex > 0) 0f
+                                    else (1f - listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
+                                }
+                                val playlists =
+                                    if (pillNames.getOrNull(page) == "Setlists") library.playlists.filter { term in searchable(it.name) } else library.playlists
+                                val noMatch = "Nada encontrado."
+                                when (pillNames.getOrNull(page)) {
+                                    "Todas" -> {
+                                        val songs = sortedSongs(library.songs.filter(::matches), pageSort, library.recents)
+                                        header("Todas as músicas", songs.size, sort = sortAction, more = moreAction, fade = headerFade)
+                                        songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong)
                                     }
-                                    items(foundLists, key = { "pl:${it.id}" }) { playlist ->
-                                        PlaylistCard(
-                                            playlist,
-                                            library.songsOf(playlist).size,
-                                            onOpen = { onOpenPlaylist(playlist) },
-                                            onPlay = { onPlayPlaylist(playlist) },
+                                    "Setlists" -> {
+                                        val orderedPlaylists = sortedPlaylists(playlists, pageSort)
+                                        header("Meus setlists", playlists.size, sort = sortAction, more = moreAction, fade = headerFade)
+                                        if (playlists.isEmpty()) empty(if (term.isEmpty()) "Nenhum setlist ainda." else noMatch)
+                                        items(orderedPlaylists, key = { "pl:${it.id}" }) { playlist ->
+                                            PlaylistCard(
+                                                playlist,
+                                                library.songsOf(playlist).size,
+                                                onOpen = { onOpenPlaylist(playlist) },
+                                                onPlay = { onPlayPlaylist(playlist) },
+                                            )
+                                        }
+                                    }
+                                    "Favoritas" -> {
+                                        val favorites = sortedSongs(library.songsByIds(library.favorites).filter(::matches), pageSort, library.recents)
+                                        header("Favoritas", favorites.size, sort = sortAction, more = moreAction, fade = headerFade)
+                                        songRows(
+                                            favorites,
+                                            if (term.isEmpty()) "Toque em ☆ numa cifra para favoritar." else noMatch,
+                                            onOpenSong,
                                         )
                                     }
-                                    items(foundSongs, key = { "song:${it.id}" }) { song ->
-                                        SongCard(song) { onOpenSong(song) }
+                                    "Estilo", "Afinação", "Tom", "Artista" -> groups(
+                                        pillNames[page], sorted, term, pageSort, sortAction, moreAction,
+                                        groupMoreAction = {
+                                            PillOverflowMenu(pillNames[page], pillOverflowOptions(pillNames[page], inGroup = true))
+                                        },
+                                        fade = headerFade,
+                                        selectedGroupName.takeIf { selectedGroupPill == pillNames[page] },
+                                        onSelect = { name -> selectedGroupPill = pillNames[page]; selectedGroupName = name },
+                                        onBack = { selectedGroupPill = null; selectedGroupName = null },
+                                        onOpen = onOpenSong,
+                                    )
+                                    else -> {
+                                        val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
+                                        val songs = sortedSongs(library.songsByIds(pill.songIds), pageSort, library.recents)
+                                        val lists = sortedPlaylists(library.playlists.filter { it.id in pill.playlistIds }, pageSort)
+                                        header(pill.name, songs.size + lists.size, sort = sortAction, more = moreAction, fade = headerFade)
+                                        val foundLists = lists.filter { term in searchable(it.name) }
+                                        val foundSongs = songs.filter(::matches)
+                                        if (foundLists.isEmpty() && foundSongs.isEmpty()) {
+                                            empty(if (term.isEmpty()) "Pílula vazia. Use o menu (⋮) para adicionar." else noMatch)
+                                        }
+                                        items(foundLists, key = { "pl:${it.id}" }) { playlist ->
+                                            PlaylistCard(
+                                                playlist,
+                                                library.songsOf(playlist).size,
+                                                onOpen = { onOpenPlaylist(playlist) },
+                                                onPlay = { onPlayPlaylist(playlist) },
+                                            )
+                                        }
+                                        items(foundSongs, key = { "song:${it.id}" }) { song ->
+                                            SongCard(song) { onOpenSong(song) }
+                                        }
                                     }
                                 }
                             }
+                            }
                         }
+                    }
+                    if (searching) {
+                        Surface(Modifier.fillMaxSize().imePadding(), color = MaterialTheme.colorScheme.background) {
+                            val term = searchable(query.trim())
+                            Page {
+                                if (term.isEmpty()) {
+                                    if (recentSearches.terms.isNotEmpty()) {
+                                        item { RecentHeader(recentSearches::clear) }
+                                        items(recentSearches.terms) { recent ->
+                                            RecentRow(recent, onPick = { query = recent }, onRemove = { recentSearches.remove(recent) })
+                                        }
+                                    }
+                                } else {
+                                    val songs = sorted.filter { term in searchable("${it.title} ${it.artist}") }
+                                    val playlists = library.playlists
+                                        .filter {
+                                            val name = searchable(it.name)
+                                            if (term.length == 1) name.startsWith(term) else term in name
+                                        }
+                                        .sortedBy { searchable(it.name) }
+                                    if (songs.isEmpty() && playlists.isEmpty()) empty("Nenhuma música encontrada no repertório.")
+                                    if (songs.isNotEmpty()) {
+                                        header("Músicas", songs.size)
+                                        songRows(songs, "") {
+                                            recentSearches.add(query)
+                                            onOpenSong(it)
+                                        }
+                                    }
+                                    if (playlists.isNotEmpty()) {
+                                        header("Setlists", playlists.size)
+                                        items(playlists) { playlist ->
+                                            PlaylistCard(
+                                                playlist,
+                                                library.songsOf(playlist).size,
+                                                onOpen = {
+                                                    recentSearches.add(query)
+                                                    onOpenPlaylist(playlist)
+                                                },
+                                                onPlay = { onPlayPlaylist(playlist) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -571,12 +576,25 @@ private fun SongCard(song: Song, onClick: () -> Unit) {
 private fun Page(
     contentKey: Any = Unit,
     collapsePx: Float = 0f,
+    searchQuery: String = "",
     onScrollChanged: (Boolean) -> Unit = {},
     content: LazyListScope.(LazyListState) -> Unit,
 ) {
     key(contentKey) {
         val state = rememberLazyListState()
         val currentOnScrollChanged by rememberUpdatedState(onScrollChanged)
+        var savedScroll by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        var wasSearching by remember { mutableStateOf(false) }
+        LaunchedEffect(searchQuery) {
+            val isSearching = searchQuery.isNotEmpty()
+            if (isSearching && !wasSearching) {
+                savedScroll = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+            } else if (!isSearching && wasSearching) {
+                savedScroll?.let { (index, offset) -> state.scrollToItem(index, offset) }
+                savedScroll = null
+            }
+            wasSearching = isSearching
+        }
         LaunchedEffect(state, collapsePx) {
             if (collapsePx > 0f) {
                 snapshotFlow { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset >= collapsePx }

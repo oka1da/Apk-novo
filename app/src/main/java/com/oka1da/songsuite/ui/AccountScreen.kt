@@ -40,18 +40,13 @@ internal fun AccountScreen(
     var confirmation by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = onBack)
     val busy = backup.phase in listOf("uploading", "restoring") || authorizing
-    val phase = when {
-        !backup.enabled -> "Backup desativado"
-        backup.phase == "ready" && backup.uploadedRevision < library.revision -> "Alterações aguardando backup"
-        else -> when (backup.phase) {
-            "ready" -> "Tudo salvo no Google Drive"
-            "uploading" -> "Enviando backup…"
-            "restoring" -> "Restaurando backup…"
-            "permission" -> "Acesso ao Drive necessário"
-            "conflict" -> "Backup existente precisa de atenção"
-            "error" -> "Não foi possível concluir o backup"
-            else -> "Aguardando conexão / envio"
-        }
+    val subtitle = when {
+        !backup.enabled -> "Desativado"
+        busy -> if (backup.phase == "restoring") "Sincronizando do Drive…" else "Sincronizando…"
+        backup.phase == "permission" -> "Autorização necessária"
+        backup.phase == "error" -> "Falha na última tentativa"
+        backup.lastSuccess > 0 -> "Sincronizado • " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(backup.lastSuccess))
+        else -> "Sincronização automática ativa"
     }
     Scaffold(topBar = { TopAppBar(title = { Text("Sua conta") }, navigationIcon = {
         IconButton(onClick = onBack) { Icon(AppIcons.Back, "Voltar") }
@@ -70,7 +65,7 @@ internal fun AccountScreen(
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Seu repertório", style = MaterialTheme.typography.titleMedium)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf(library.songs.size to "cifras", library.playlists.size to "setlists", library.customTabs.size to "pílulas").forEach { (count, label) ->
+                        listOf(library.songs.size to "cifras", library.playlists.size to "setlists").forEach { (count, label) ->
                             Column(Modifier.weight(1f)) {
                                 Text(count.toString(), style = MaterialTheme.typography.headlineSmall)
                                 Text(label, style = MaterialTheme.typography.bodySmall)
@@ -84,27 +79,15 @@ internal fun AccountScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Backup no Google Drive", style = MaterialTheme.typography.titleMedium)
-                            Text(if (backup.enabled) "Backup automático ativo" else "Backup automático inativo", style = MaterialTheme.typography.bodySmall)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = backup.enabled, enabled = !authorizing,
                             onCheckedChange = { if (it) onAuthorize() else onPause() })
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(phase, fontWeight = FontWeight.SemiBold)
-                    Text("Último backup: " + if (backup.lastSuccess > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(backup.lastSuccess)) else "ainda não realizado")
-                    if (backup.lastSuccess > 0) Text("No último backup: ${backup.songs} cifras • ${backup.setlists} setlists • ${backup.bytes / 1024} KB",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (backup.remoteTime > 0) Text("Backup encontrado no Drive: " +
-                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(backup.remoteTime)) +
-                        " • ${backup.remoteSongs} cifras • ${backup.remoteSetlists} setlists", style = MaterialTheme.typography.bodySmall)
-                    backup.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    backup.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     if (backup.phase == "permission" || backup.phase == "error") {
                         TextButton(onClick = onAuthorize, enabled = !busy) { Text("Autorizar novamente") }
-                    }
-                    if (backup.enabled) {
-                        OutlinedButton(onClick = onBackup, enabled = !busy && backup.phase != "conflict", modifier = Modifier.fillMaxWidth()) { Text("Fazer backup agora") }
-                        OutlinedButton(onClick = { confirmation = "restore" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Restaurar do Drive") }
-                        if (backup.phase == "conflict") TextButton(onClick = { confirmation = "replace" }) { Text("Substituir backup do Drive por este aparelho") }
                     }
                 }
             }

@@ -2,6 +2,7 @@ package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -137,8 +138,8 @@ internal fun SongPicker(
                         )
                         AnimatedVisibility(
                             visible = collapsed,
-                            enter = expandHorizontally(tween(240)) + fadeIn(tween(220)),
-                            exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160)),
+                            enter = expandHorizontally(tween(450, easing = FastOutSlowInEasing)) + fadeIn(tween(450, easing = FastOutSlowInEasing)),
+                            exit = shrinkHorizontally(tween(350, easing = FastOutSlowInEasing)) + fadeOut(tween(300)),
                             modifier = Modifier.weight(1f),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
