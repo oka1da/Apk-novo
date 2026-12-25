@@ -5,6 +5,12 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -182,8 +188,29 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
             val openPlaylist = library.playlists.firstOrNull { it.id == playlistId }
             val pickingTab = library.customTabs.firstOrNull { it.id == pickingTabId }
 
-            when {
-                settingsOpen -> AppSettingsScreen(
+            val screenKey = when {
+                settingsOpen -> "settings"
+                accountOpen -> "account"
+                editingSong != null -> "editSong:$editingSong"
+                editingPlaylist != null -> "editPlaylist:$editingPlaylist"
+                song != null -> "reader:${song.id}:$queueIndex"
+                pickingTab != null -> "pickTab:${pickingTab.id}"
+                openPlaylist != null -> "playlist:${openPlaylist.id}"
+                else -> "home"
+            }
+
+            AnimatedContent(
+                targetState = screenKey,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing))
+                },
+                label = "screenTransition",
+                modifier = Modifier.fillMaxSize(),
+            ) { targetKey ->
+                Box(Modifier.fillMaxSize()) {
+                    when {
+                        targetKey == "settings" -> AppSettingsScreen(
                     library = library,
                     onSettings = { settings -> viewModel.update { it.copy(settings = settings.normalized()) } },
                     onCustomTabs = { from, to -> viewModel.update { current ->
@@ -191,7 +218,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     } },
                     onBack = ::goBack,
                 )
-                accountOpen -> AccountScreen(
+                        targetKey == "account" -> AccountScreen(
                     name = accountName, email = accountEmail, photo = accountPhoto, library = library,
                     backup = viewModel.backup, authorizing = viewModel.authorizingDrive,
                     onAuthorize = {
@@ -206,7 +233,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     onReplace = { viewModel.backupNow(replace = true) },
                     onSignOut = onSignOut, onBack = ::goBack, guest = guest,
                 )
-                editingSong != null -> {
+                        targetKey.startsWith("editSong:") && editingSong != null -> {
                     key(editingSong) {
                         SongEditorScreen(
                             song = library.song(editingSong),
@@ -225,7 +252,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     }
                 }
 
-                editingPlaylist != null -> {
+                        targetKey.startsWith("editPlaylist:") && editingPlaylist != null -> {
                     key(editingPlaylist) {
                         PlaylistEditorScreen(
                             playlist = library.playlists.firstOrNull { it.id == editingPlaylist },
@@ -246,7 +273,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     }
                 }
 
-                song != null -> {
+                        targetKey.startsWith("reader:") && song != null -> {
                     key(song.id, queueIndex) {
                         val next = queue.getOrNull(queueIndex + 1)
                         ReaderScreen(
@@ -270,7 +297,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     }
                 }
 
-                pickingTab != null -> {
+                        targetKey.startsWith("pickTab:") && pickingTab != null -> {
                     val id = pickingTab.id
                     fun change(songs: (List<String>) -> List<String>, lists: (List<String>) -> List<String>) {
                         viewModel.update { current ->
@@ -304,7 +331,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     }
                 }
 
-                openPlaylist != null -> {
+                        targetKey.startsWith("playlist:") && openPlaylist != null -> {
                     PlaylistScreen(
                         name = openPlaylist.name,
                         songs = library.songsOf(openPlaylist),
@@ -429,6 +456,8 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                         )
                     }
+                }
+            }
                 }
             }
             SnackbarHost(
