@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -24,7 +25,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -112,6 +115,7 @@ import java.text.Normalizer
 
 private val ACCENTS = Regex("\\p{Mn}+")
 private val CARD_MODIFIER = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+private val ALL_SONGS_KEY_COLOR = Color(0xFFF97316)
 
 internal fun searchable(text: String) =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
@@ -467,7 +471,13 @@ fun HomeScreen(
                                     "Todas" -> {
                                         val songs = sortedSongs(library.songs.filter(::matches), pageSort, library.recents)
                                         header("Todas as músicas", songs.size, sort = sortAction, more = moreAction, fade = headerFade)
-                                        songRows(songs, if (term.isEmpty()) "Nenhuma música ainda." else noMatch, onOpenSong, openSongMenu)
+                                        songRows(
+                                            songs,
+                                            if (term.isEmpty()) "Nenhuma música ainda." else noMatch,
+                                            onOpenSong,
+                                            openSongMenu,
+                                            keyColor = ALL_SONGS_KEY_COLOR,
+                                        )
                                     }
                                     "Setlists" -> {
                                         val orderedPlaylists = sortedPlaylists(playlists, pageSort)
@@ -1023,14 +1033,21 @@ private fun LazyListScope.songRows(
     emptyText: String,
     onOpen: (Song) -> Unit,
     onLongPress: (Song) -> Unit = {},
+    keyColor: Color? = null,
 ) {
     if (songs.isEmpty()) empty(emptyText)
-    items(songs) { song -> SongRow(song, onLongPress = { onLongPress(song) }) { onOpen(song) } }
+    items(songs) { song -> SongRow(song, onLongPress = { onLongPress(song) }, keyColor = keyColor) { onOpen(song) } }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SongRow(song: Song, showArt: Boolean = false, onLongPress: () -> Unit = {}, onClick: () -> Unit) {
+internal fun SongRow(
+    song: Song,
+    showArt: Boolean = false,
+    onLongPress: () -> Unit = {},
+    keyColor: Color? = null,
+    onClick: () -> Unit,
+) {
     ListItem(
         leadingContent = if (showArt) {
             { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) }
@@ -1040,7 +1057,12 @@ internal fun SongRow(song: Song, showArt: Boolean = false, onLongPress: () -> Un
             Text(songSubtitle(song), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         trailingContent = {
-            Text(song.key, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                song.key,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelLarge,
+                color = keyColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongPress),
     )
@@ -1124,6 +1146,134 @@ private fun PlaylistRow(
         onPlay,
         modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress),
     )
+}
+
+private fun parseDurationSeconds(text: String): Int {
+    val parts = text.trim().split(":").mapNotNull { it.toIntOrNull() }
+    return when (parts.size) {
+        2 -> parts[0] * 60 + parts[1]
+        3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+        else -> 0
+    }
+}
+
+private fun formatTotalDuration(songs: List<Song>): String {
+    val totalSec = songs.sumOf { parseDurationSeconds(it.duration) }
+    if (totalSec <= 0) return ""
+    val totalMin = (totalSec + 30) / 60
+    if (totalMin <= 0) return "${totalSec}s"
+    val hours = totalMin / 60
+    val mins = totalMin % 60
+    return if (hours > 0) "${hours}h ${mins} min" else "$totalMin min"
+}
+
+@Composable
+private fun StackedRoundCovers(arts: List<String>) {
+    val shown = arts.take(3)
+    val count = maxOf(shown.size, 1)
+    val circleSize = 26.dp
+    val step = 16.dp
+    val ringColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    Box(Modifier.width(circleSize + step * (count - 1)).height(circleSize)) {
+        for (i in 0 until count) {
+            val url = shown.getOrNull(i).orEmpty()
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .offset(x = step * i)
+                    .size(circleSize)
+                    .border(1.5.dp, ringColor, CircleShape),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        AppIcons.Note,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    if (url.isNotBlank()) {
+                        AsyncImage(
+                            model = url,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PlaylistGridCard(
+    playlist: Playlist,
+    songs: List<Song>,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+    onLongPress: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val arts = remember(songs) {
+        songs.mapNotNull { it.coverUrl.ifBlank { it.artistImageUrl }.ifBlank { null } }.distinct()
+    }
+    val totalTime = remember(songs) { formatTotalDuration(songs) }
+    val subtitle = remember(songs.size, totalTime) {
+        if (totalTime.isNotEmpty()) "${songCount(songs.size)} · $totalTime" else songCount(songs.size)
+    }
+    Card(
+        modifier = modifier
+            .clip(CardDefaults.shape)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    playlist.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StackedRoundCovers(arts)
+                if (songs.isNotEmpty()) {
+                    Surface(
+                        onClick = onPlay,
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                AppIcons.Play,
+                                contentDescription = "Tocar ${playlist.name}",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1236,6 +1386,7 @@ private fun StartOverview(
     }
 
     var expandedPlaylists by rememberSaveable { mutableStateOf(false) }
+    var gridPlaylists by rememberSaveable { mutableStateOf(false) }
     var expandedLoose by rememberSaveable { mutableStateOf(false) }
     var expandedRecent by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -1250,18 +1401,52 @@ private fun StartOverview(
         if (library.playlists.isNotEmpty()) {
             val headerIndex = nextIndex
             val visiblePlaylists = if (expandedPlaylists) library.playlists else library.playlists.take(4)
-            header("Meus setlists", library.playlists.size)
+            header(
+                "Meus setlists",
+                library.playlists.size,
+                sort = {
+                    IconButton(onClick = { gridPlaylists = !gridPlaylists }) {
+                        Icon(
+                            if (gridPlaylists) AppIcons.ListView else AppIcons.GridView,
+                            contentDescription = if (gridPlaylists) "Visualizar em lista" else "Visualizar em grade",
+                        )
+                    }
+                },
+            )
             nextIndex += 1
-            items(visiblePlaylists, key = { "overview:${it.id}" }) { playlist ->
-                PlaylistCard(
-                    playlist,
-                    library.songsOf(playlist),
-                    { onPlaylist(playlist) },
-                    { onPlayPlaylist(playlist) },
-                    onLongPress = { onLongPressPlaylist(playlist) },
-                )
+            if (gridPlaylists) {
+                val rows = visiblePlaylists.chunked(2)
+                items(rows, key = { row -> "overview-grid:${row.joinToString(":") { it.id }}" }) { row ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        row.forEach { playlist ->
+                            PlaylistGridCard(
+                                playlist,
+                                library.songsOf(playlist),
+                                onOpen = { onPlaylist(playlist) },
+                                onPlay = { onPlayPlaylist(playlist) },
+                                onLongPress = { onLongPressPlaylist(playlist) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                nextIndex += rows.size
+            } else {
+                items(visiblePlaylists, key = { "overview:${it.id}" }) { playlist ->
+                    PlaylistCard(
+                        playlist,
+                        library.songsOf(playlist),
+                        { onPlaylist(playlist) },
+                        { onPlayPlaylist(playlist) },
+                        onLongPress = { onLongPressPlaylist(playlist) },
+                    )
+                }
+                nextIndex += visiblePlaylists.size
             }
-            nextIndex += visiblePlaylists.size
             if (library.playlists.size > 4 || expandedPlaylists) nextIndex += 1
             expandToggle((library.playlists.size - 4).coerceAtLeast(0), expandedPlaylists) {
                 expandedPlaylists = !expandedPlaylists

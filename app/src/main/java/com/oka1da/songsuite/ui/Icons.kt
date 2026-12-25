@@ -1,6 +1,7 @@
 package com.oka1da.songsuite.ui
 
 private fun lineIcon(data: String) = icon { line(data) }
+private fun filledIcon(data: String) = icon { shape(data) }
 
 private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
 
@@ -32,4 +33,7 @@ internal object AppIcons {
     val Help = lineIcon(circle(12f, 12f, 9f) + "M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.1")
     val Shield = lineIcon("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6Z")
     val Info = lineIcon(circle(12f, 12f, 9f) + "M12 11v6M12 7.5v.1")
+    val GridView = lineIcon("M4 4h6.5v6.5H4ZM13.5 4H20v6.5h-6.5ZM4 13.5h6.5V20H4ZM13.5 13.5H20V20h-6.5Z")
+    val ListView = lineIcon("M8 6h12M8 12h12M8 18h12M4 6h.5M4 12h.5M4 18h.5")
+    val Play = filledIcon("M8 5.14v13.72a.5.5 0 0 0 .76.43l11-6.86a.5.5 0 0 0 0-.86l-11-6.86a.5.5 0 0 0-.76.43Z")
 }

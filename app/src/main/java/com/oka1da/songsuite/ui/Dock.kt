@@ -49,7 +49,7 @@ internal fun ImageVector.Builder.line(data: String, width: Float = STROKE) {
 }
 
 // EvenOdd transforma os contornos internos em recortes
-private fun ImageVector.Builder.shape(data: String) {
+internal fun ImageVector.Builder.shape(data: String) {
     addPath(pathData = addPathNodes(data), fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd)
 }
 
