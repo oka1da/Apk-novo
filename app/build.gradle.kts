@@ -21,6 +21,15 @@ android {
         versionName = "2.1.1"
     }
 
+    signingConfigs.getByName("debug") {
+        providers.environmentVariable("SONGSUITE_DEBUG_KEYSTORE").orNull?.let { path ->
+            storeFile = file(path)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
             versionNameSuffix = "-debug"
