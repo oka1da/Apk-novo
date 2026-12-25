@@ -1234,10 +1234,6 @@ fun ReaderScreen(
                 if ((selectedInstrument == ReaderInstrument.Violao || selectedInstrument == ReaderInstrument.Guitarra) &&
                     song.tuning.isNotEmpty()
                 ) tuningLabel(song.tuning) else null,
-                if (readerCapo > 0 && selectedInstrument != ReaderInstrument.Teclado && selectedInstrument != ReaderInstrument.Baixo) {
-                    "Capo $readerCapo"
-                } else null,
-                song.duration.ifBlank { null },
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1399,8 +1395,8 @@ fun ReaderScreen(
             }
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 22.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Tom: ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -1416,6 +1412,17 @@ fun ReaderScreen(
                         Text("Capo: ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             "${readerCapo}ª casa",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = READER_KEY_BLUE,
+                        )
+                    }
+                }
+                if (song.duration.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Duração: ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            song.duration,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = READER_KEY_BLUE,
