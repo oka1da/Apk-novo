@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -132,7 +133,7 @@ private val EDITOR_BLUE = Color(0xFF38BDF8)
 
 private data class ChordSpan(val start: Int, val end: Int, val token: String)
 
-private fun findChordAt(content: String, cursor: Int): ChordSpan? {
+private fun findChordAt(content: String, cursor: Int, allowEndEdge: Boolean = true): ChordSpan? {
     if (content.isEmpty()) return null
     val safe = cursor.coerceIn(0, content.length)
     val lineStart = content.lastIndexOf('\n', (safe - 1).coerceAtLeast(0))
@@ -142,7 +143,8 @@ private fun findChordAt(content: String, cursor: Int): ChordSpan? {
     if (!Chords.isChordLine(line)) return null
     val rel = safe - lineStart
     for (m in TOKEN_REGEX.findAll(line)) {
-        if (rel in m.range.first..(m.range.last + 1) && Chords.isChord(m.value)) {
+        val maxRel = if (allowEndEdge) m.range.last + 1 else m.range.last
+        if (rel in m.range.first..maxRel && Chords.isChord(m.value)) {
             return ChordSpan(lineStart + m.range.first, lineStart + m.range.last + 1, m.value)
         }
     }
@@ -217,6 +219,7 @@ fun SongEditorScreen(
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showSectionMenu by remember { mutableStateOf(false) }
     var editorFocused by remember { mutableStateOf(false) }
+    var tappedPastLineEnd by remember { mutableStateOf(false) }
     var chordBalloonOpen by remember { mutableStateOf(false) }
     var replacingChord by remember { mutableStateOf<ChordSpan?>(null) }
     var simplifyingChord by remember { mutableStateOf<ChordSpan?>(null) }
@@ -339,8 +342,8 @@ fun SongEditorScreen(
         content.substring(start, end)
     }
     val onChordLine = Chords.isChordLine(lineAtCursor)
-    val clickedChord = remember(content, selectionStart, onChordLine) {
-        if (onChordLine) findChordAt(content, selectionStart) else null
+    val clickedChord = remember(content, selectionStart, onChordLine, tappedPastLineEnd) {
+        if (onChordLine) findChordAt(content, selectionStart, allowEndEdge = !tappedPastLineEnd) else null
     }
     LaunchedEffect(onChordLine, clickedChord, editorFocused) {
         if (!onChordLine || !editorFocused) {
@@ -532,28 +535,13 @@ fun SongEditorScreen(
             }
         } else {
             // Tela cheia clicável em qualquer área (inclusive até o fim da linha de acordes); bloco centralizado com margem lateral de 12.dp
-            val hPadPx = with(density) { 12.dp.toPx() }
-            val vPadPx = with(density) { 14.dp.toPx() }
+            val currentContent by rememberUpdatedState(content)
+            val currentLayout by rememberUpdatedState(textLayout)
+            val currentFieldOffset by rememberUpdatedState(fieldOffsetInViewport)
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .pointerInput(content, textLayout) {
-                        detectTapGestures { tap ->
-                            editorFocus.requestFocus()
-                            keyboard?.show()
-                            val layout = textLayout ?: return@detectTapGestures
-                            val localX = (tap.x + hScroll.value - fieldOffsetInViewport.first - hPadPx).coerceAtLeast(0f)
-                            val localY = (tap.y + vScroll.value - fieldOffsetInViewport.second - vPadPx).coerceAtLeast(0f)
-                            val line = layout.getLineForVerticalPosition(localY)
-                            val offset = when {
-                                localX > layout.getLineRight(line) -> layout.getLineEnd(line, visibleEnd = true)
-                                localX < layout.getLineLeft(line) -> layout.getLineStart(line)
-                                else -> layout.getOffsetForPosition(Offset(localX, localY))
-                            }
-                            fieldState = fieldState.copy(selection = TextRange(offset))
-                        }
-                    },
+                    .padding(padding),
             ) {
                 val minAreaWidth = (maxWidth - 24.dp).coerceAtLeast(240.dp)
                 val minAreaHeight = (maxHeight - 28.dp).coerceAtLeast(240.dp)
@@ -565,12 +553,33 @@ fun SongEditorScreen(
                         .padding(horizontal = 12.dp, vertical = 14.dp),
                 ) {
                     Box(
-                        Modifier.widthIn(min = minAreaWidth).heightIn(min = minAreaHeight),
+                        Modifier
+                            .widthIn(min = minAreaWidth)
+                            .heightIn(min = minAreaHeight)
+                            .pointerInput(Unit) {
+                                detectTapGestures { tap ->
+                                    editorFocus.requestFocus()
+                                    keyboard?.show()
+                                    val layout = currentLayout ?: return@detectTapGestures
+                                    val localX = (tap.x - currentFieldOffset.first).coerceAtLeast(0f)
+                                    val localY = (tap.y - currentFieldOffset.second).coerceAtLeast(0f)
+                                    val line = layout.getLineForVerticalPosition(localY)
+                                    val pastEnd = localX > layout.getLineRight(line)
+                                    tappedPastLineEnd = pastEnd
+                                    val offset = when {
+                                        pastEnd -> layout.getLineEnd(line, visibleEnd = true)
+                                        localX < layout.getLineLeft(line) -> layout.getLineStart(line)
+                                        else -> layout.getOffsetForPosition(Offset(localX, localY))
+                                    }
+                                    fieldState = fieldState.copy(selection = TextRange(offset.coerceIn(0, currentContent.length)))
+                                }
+                            },
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         BasicTextField(
                             value = fieldState,
                             onValueChange = { updated ->
+                                tappedPastLineEnd = false
                                 val prevText = fieldState.text
                                 if (updated.text != prevText) {
                                     undoStack.add(prevText)
