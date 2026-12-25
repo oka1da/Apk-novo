@@ -787,6 +787,7 @@ fun ReaderScreen(
     onFontSize: (Int) -> Unit,
     onSpeed: (Int) -> Unit,
     onTranspose: (Int) -> Unit,
+    onCapo: (Int) -> Unit,
 ) {
     val semitones = song.json.optInt("readerTranspose")
     var playing by remember { mutableStateOf(false) }
@@ -815,7 +816,11 @@ fun ReaderScreen(
     var versionMenuOpen by remember { mutableStateOf(false) }
     var selectedInstrument by rememberSaveable { mutableStateOf(ReaderInstrument.Violao) }
     var instrumentMenuOpen by remember { mutableStateOf(false) }
-    var readerCapo by rememberSaveable(song.id) { mutableIntStateOf(song.capo.coerceIn(0, 11)) }
+    val readerCapo = if (song.json.has("readerCapo")) {
+        song.json.optInt("readerCapo").coerceIn(0, 11)
+    } else {
+        song.capo.coerceIn(0, 11)
+    }
     var activeDockPopup by remember { mutableStateOf<ReaderDockPopup?>(null) }
     var lastDockPopup by remember { mutableStateOf(ReaderDockPopup.Key) }
     var zoomBadgeTrigger by remember { mutableIntStateOf(0) }
@@ -1243,7 +1248,7 @@ fun ReaderScreen(
                                 }
                                 ReaderDockPopup.Capo -> {
                                     TextButton(
-                                        onClick = { readerCapo = (readerCapo - 1).coerceAtLeast(0) },
+                                        onClick = { onCapo((readerCapo - 1).coerceAtLeast(0)) },
                                         enabled = readerCapo > 0,
                                     ) {
                                         Text("−", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -1256,14 +1261,14 @@ fun ReaderScreen(
                                         modifier = Modifier.padding(horizontal = 8.dp),
                                     )
                                     TextButton(
-                                        onClick = { readerCapo = (readerCapo + 1).coerceAtMost(11) },
+                                        onClick = { onCapo((readerCapo + 1).coerceAtMost(11)) },
                                         enabled = readerCapo < 11,
                                     ) {
                                         Text("+", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                     }
                                     if (readerCapo != song.capo) {
                                         IconButton(
-                                            onClick = { readerCapo = song.capo.coerceIn(0, 11) },
+                                            onClick = { onCapo(song.capo.coerceIn(0, 11)) },
                                             modifier = Modifier.size(34.dp),
                                         ) {
                                             Icon(
@@ -1368,7 +1373,7 @@ fun ReaderScreen(
                         DockItem(
                             label = "Tom",
                             icon = AppIcons.Note,
-                            active = activeDockPopup == ReaderDockPopup.Key || semitones % 12 != 0,
+                            active = activeDockPopup == ReaderDockPopup.Key,
                             onClick = {
                                 if (activeDockPopup == ReaderDockPopup.Key) {
                                     activeDockPopup = null
@@ -1381,7 +1386,7 @@ fun ReaderScreen(
                         DockItem(
                             label = "Capo",
                             icon = AppIcons.Capo,
-                            active = activeDockPopup == ReaderDockPopup.Capo || readerCapo > 0,
+                            active = activeDockPopup == ReaderDockPopup.Capo,
                             onClick = {
                                 if (activeDockPopup == ReaderDockPopup.Capo) {
                                     activeDockPopup = null

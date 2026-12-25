@@ -296,6 +296,11 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                                 if (it.id == targetSong.id) Song(org.json.JSONObject(it.json.toString()).put("readerTranspose", value)) else it
                                             })
                                         } },
+                                        onCapo = { value -> viewModel.update { current ->
+                                            current.copy(songs = current.songs.map {
+                                                if (it.id == targetSong.id) Song(org.json.JSONObject(it.json.toString()).put("readerCapo", value)) else it
+                                            })
+                                        } },
                                     )
                                 }
                             }
