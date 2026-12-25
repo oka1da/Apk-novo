@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.onrender.cifras_app2.twa.data.Chords
-import com.onrender.cifras_app2.twa.data.Song
+import com.oka1da.songsuite.data.Chords
+import com.oka1da.songsuite.data.Song
 
 private fun highlightChords(content: String): AnnotatedString = buildAnnotatedString {
     content.split('\n').forEachIndexed { index, line ->

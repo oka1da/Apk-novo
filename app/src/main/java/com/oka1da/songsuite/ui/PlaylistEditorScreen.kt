@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -27,8 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
-import com.onrender.cifras_app2.twa.data.Library
-import com.onrender.cifras_app2.twa.data.Playlist
+import com.oka1da.songsuite.data.Library
+import com.oka1da.songsuite.data.Playlist
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

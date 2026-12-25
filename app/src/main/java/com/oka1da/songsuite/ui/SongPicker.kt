@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -47,9 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.onrender.cifras_app2.twa.data.Library
-import com.onrender.cifras_app2.twa.data.Playlist
-import com.onrender.cifras_app2.twa.data.Song
+import com.oka1da.songsuite.data.Library
+import com.oka1da.songsuite.data.Playlist
+import com.oka1da.songsuite.data.Song
 
 private val SOURCES = listOf("Todas", "Setlists", "Favoritas", "Estilo", "Afinação", "Tom", "Artista")
 

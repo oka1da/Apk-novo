@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa
+package com.oka1da.songsuite
 
 import android.app.Application
 import android.net.Uri
@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.onrender.cifras_app2.twa.data.Library
+import com.oka1da.songsuite.data.Library
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -16,8 +16,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class LibraryViewModel(application: Application) : AndroidViewModel(application) {
-    private val file = AtomicFile(File(application.filesDir, "library.json"))
+class LibraryViewModel(application: Application, accountId: String) : AndroidViewModel(application) {
+    private val file = AtomicFile(File(File(application.filesDir, "accounts/$accountId").apply { mkdirs() }, "library.json"))
     private val mutex = Mutex()
 
     var library by mutableStateOf(Library())

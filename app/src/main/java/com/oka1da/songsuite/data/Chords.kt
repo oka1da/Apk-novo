@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.data
+package com.oka1da.songsuite.data
 
 /** Porte das regras essenciais de `www/js/chords.js` do app Capacitor. */
 object Chords {

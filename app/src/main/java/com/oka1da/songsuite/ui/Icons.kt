@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 private fun lineIcon(data: String) = icon { line(data) }
 

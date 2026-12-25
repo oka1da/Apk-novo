@@ -3,23 +3,26 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Firebase configuration is supplied locally or through CI, never committed.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
-    namespace = "com.onrender.cifras_app2.twa"
+    namespace = "com.oka1da.songsuite"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.onrender.cifras_app2.twa"
+        applicationId = "com.oka1da.songsuite"
         minSdk = 26
         targetSdk = 37
         // Acima da versão do app Capacitor (46) para permitir a substituição no futuro
-        versionCode = 100
-        versionName = "2.0.0"
+        versionCode = 101
+        versionName = "2.1.0"
     }
 
     buildTypes {
         debug {
-            // Instala ao lado do app Capacitor enquanto a migração não termina
-            applicationIdSuffix = ".nativo"
             versionNameSuffix = "-debug"
         }
         release {
@@ -45,6 +48,13 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+
+    implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
 
     testImplementation("junit:junit:4.13.2")
     // org.json faz parte do Android, mas não do JVM usado nos testes

@@ -1,4 +1,4 @@
-# CifraMaster (nativo)
+# SongSuite (Android nativo)
 
 Versão nativa (Kotlin + Jetpack Compose) do [CifraMaster](https://github.com/oka1da/CifraMaster), hoje feito em Capacitor.
 
@@ -6,7 +6,7 @@ Versão nativa (Kotlin + Jetpack Compose) do [CifraMaster](https://github.com/ok
 
 O build é manual: em **Actions → Build debug APK**, clique em **Run workflow** e, quando terminar, baixe o artefato `CifraMaster-debug`.
 
-O APK de debug usa o ID `com.onrender.cifras_app2.twa.nativo`, então instala ao lado do app atual. Para levar seu repertório, use **Exportar JSON** no app atual e, no novo, **menu lateral → Importar backup**.
+O APK usa o ID `com.oka1da.songsuite` em debug e release, então instala ao lado do app antigo. Para levar seu repertório, use **Exportar JSON** no app atual e, no novo, **menu lateral → Importar backup**.
 
 ## Compilar
 
@@ -33,8 +33,13 @@ Para o CI assinar sempre com a mesma chave (permitindo atualizar sem desinstalar
 - [x] Fila rápida
 - [x] Pílulas personalizadas e menu de adicionar músicas
 - [ ] Importar TXT/PDF
-- [ ] Login Google e sincronização com o Drive
+- [x] Integração de login Google nativo (Credential Manager + Firebase; requer configuração)
+- [ ] Sincronização com o Drive
 - [ ] Busca online
 - [ ] Afinador e metrônomo
 - [ ] Diagramas de acordes e configurações de tema
 - [ ] Assinatura de release e troca do app antigo
+
+## Login Google
+
+Consulte [FIREBASE_SETUP.md](FIREBASE_SETUP.md) para criar o projeto, cadastrar o pacote e os certificados e configurar os secrets do Actions. Sem essa configuração, a build funciona, mas a entrada fica indisponível.

@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 import android.app.Activity
 import android.content.ActivityNotFoundException

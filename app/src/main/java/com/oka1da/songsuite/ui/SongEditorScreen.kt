@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -43,9 +43,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.onrender.cifras_app2.twa.data.Chords
-import com.onrender.cifras_app2.twa.data.Song
-import com.onrender.cifras_app2.twa.data.SongDraft
+import com.oka1da.songsuite.data.Chords
+import com.oka1da.songsuite.data.Song
+import com.oka1da.songsuite.data.SongDraft
 
 private val KEYS = listOf(
     "C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B",

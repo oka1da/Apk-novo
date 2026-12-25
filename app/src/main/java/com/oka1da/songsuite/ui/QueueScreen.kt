@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -27,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.onrender.cifras_app2.twa.data.Library
+import com.oka1da.songsuite.data.Library
 
 /** Fila rápida: monta pelo menu de adição e mostra a sequência em "Ver fila". */
 @OptIn(ExperimentalMaterial3Api::class)

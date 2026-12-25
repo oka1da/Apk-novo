@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -23,6 +23,9 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,15 +60,37 @@ private fun appVersion(): String {
 }
 
 @Composable
-fun AppDrawer(onAction: (DrawerAction) -> Unit, onClose: () -> Unit) {
+fun AppDrawer(
+    onAction: (DrawerAction) -> Unit,
+    onClose: () -> Unit,
+    accountName: String,
+    accountEmail: String,
+    onSignOut: () -> Unit,
+) {
+    var confirmSignOut by remember { mutableStateOf(false) }
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sair da conta?") },
+            text = { Text("Sua biblioteca continuará salva neste aparelho, disponível quando você entrar novamente com esta conta. O login não faz backup na nuvem.") },
+            confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sair") } },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancelar") } },
+        )
+    }
     ModalDrawerSheet {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("CifraMaster", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("SongSuite", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 IconButton(onClick = onClose) { Icon(AppIcons.Close, contentDescription = "Fechar menu") }
+            }
+            Column(Modifier.padding(horizontal = 28.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
+                Text(accountName.ifBlank { "Sua conta" }, style = MaterialTheme.typography.titleMedium)
+                if (accountEmail.isNotBlank()) Text(accountEmail, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { confirmSignOut = true }) { Text("Sair da conta") }
             }
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             SECTIONS.forEach { (title, actions) ->
@@ -94,6 +119,10 @@ fun AppDrawer(onAction: (DrawerAction) -> Unit, onClose: () -> Unit) {
 /** Texto das opções do menu que abrem um diálogo. */
 @Composable
 fun DrawerDialog(action: DrawerAction, onDismiss: () -> Unit) {
+    if (action == DrawerAction.Privacy) {
+        DataPrivacyDialog(onDismiss)
+        return
+    }
     val text = when (action) {
         DrawerAction.Settings -> "Em breve."
         DrawerAction.Help ->
@@ -101,12 +130,7 @@ fun DrawerDialog(action: DrawerAction, onDismiss: () -> Unit) {
                 "• Toque na lupa para buscar músicas e setlists.\n\n" +
                 "• Toque em ☆ numa cifra para favoritar.\n\n" +
                 "• Para trazer o repertório do app antigo, use \"Exportar JSON\" nele e \"Importar backup\" aqui."
-        DrawerAction.Privacy ->
-            "Suas cifras, setlists e buscas recentes ficam salvas apenas neste aparelho. " +
-                "O CifraMaster não pede acesso à internet nem cria conta.\n\n" +
-                "O backup só é gravado quando você exporta, no local que escolher.\n\n" +
-                "A busca por voz usa o reconhecimento de fala do aparelho, sujeito à política do fornecedor dele."
-        else -> "CifraMaster ${appVersion()}\nSuas cifras e setlists no celular.\n\nDesenvolvido por Jonas (oka1da)."
+        else -> "SongSuite ${appVersion()}\nSuas cifras e setlists no celular.\n\nDesenvolvido por Jonas (oka1da)."
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -116,15 +140,14 @@ fun DrawerDialog(action: DrawerAction, onDismiss: () -> Unit) {
     )
 }
 
-// O sufixo ".nativo" da versão de testes não existe na loja
-private fun storeId(context: Context) = context.packageName.removeSuffix(".nativo")
+private fun storeId(context: Context) = context.packageName
 
 private fun storeUrl(context: Context) = "https://play.google.com/store/apps/details?id=${storeId(context)}"
 
 internal fun shareApp(context: Context) {
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
-        .putExtra(Intent.EXTRA_TEXT, "Conheça o CifraMaster: ${storeUrl(context)}")
+        .putExtra(Intent.EXTRA_TEXT, "Conheça o SongSuite: ${storeUrl(context)}")
     context.startActivity(Intent.createChooser(send, "Compartilhar app"))
 }
 

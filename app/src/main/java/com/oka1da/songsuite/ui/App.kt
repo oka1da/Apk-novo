@@ -1,4 +1,4 @@
-package com.onrender.cifras_app2.twa.ui
+package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,8 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.onrender.cifras_app2.twa.LibraryViewModel
-import com.onrender.cifras_app2.twa.data.Song
+import com.oka1da.songsuite.LibraryViewModel
+import com.oka1da.songsuite.data.Song
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -40,7 +40,7 @@ private const val QUICK_QUEUE = "quick-queue"
 private val DOCK_HEIGHT = 86.dp
 
 @Composable
-fun CifraMasterApp(viewModel: LibraryViewModel) {
+fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmail: String, onSignOut: () -> Unit) {
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
     // Setlist de onde a música foi aberta, para oferecer a próxima
     var queueId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -135,7 +135,8 @@ fun CifraMasterApp(viewModel: LibraryViewModel) {
     ModalNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = drawer.isOpen,
-        drawerContent = { AppDrawer(::onDrawerAction, onClose = { scope.launch { drawer.close() } }) },
+        drawerContent = { AppDrawer(::onDrawerAction, onClose = { scope.launch { drawer.close() } },
+            accountName = accountName, accountEmail = accountEmail, onSignOut = onSignOut) },
     ) {
         Box(Modifier.fillMaxSize()) {
             val editingSong = editSongId
