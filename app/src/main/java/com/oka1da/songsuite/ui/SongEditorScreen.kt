@@ -212,7 +212,7 @@ fun SongEditorScreen(
     val content = fieldState.text
     val selectionStart = fieldState.selection.start
     val selectionEnd = fieldState.selection.end
-    var editorFontSize by rememberSaveable { mutableIntStateOf(15) }
+    var editorFontSize by rememberSaveable { mutableIntStateOf(17) }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showSectionMenu by remember { mutableStateOf(false) }
@@ -633,7 +633,7 @@ fun SongEditorScreen(
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.3.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                             shadowElevation = 8.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -674,35 +674,51 @@ fun SongEditorScreen(
                             }
                         }
                     } else if (clickedChord != null) {
+                        var barWidth by remember { mutableIntStateOf(with(density) { 188.dp.roundToPx() }) }
                         var barHeight by remember { mutableIntStateOf(with(density) { 42.dp.roundToPx() }) }
+                        val x = (cursorScreenX - barWidth / 2)
+                            .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - barWidth - 12).coerceAtLeast(12))
                         val y = (cursorScreenY - barHeight - with(density) { 8.dp.roundToPx() }).coerceAtLeast(8)
                         val simplified = Chords.simplify(clickedChord.token)
                         val canSimplify = simplified != clickedChord.token
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.3.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                             shadowElevation = 8.dp,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .offset { IntOffset(0, y) }
-                                .onGloballyPositioned { barHeight = it.size.height },
+                                .offset { IntOffset(x, y) }
+                                .onGloballyPositioned {
+                                    barWidth = it.size.width
+                                    barHeight = it.size.height
+                                },
                         ) {
                             Row(
-                                Modifier
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                TextButton(onClick = { moveChordSpan(clickedChord, -1) }) { Text("←") }
-                                TextButton(onClick = { moveChordSpan(clickedChord, 1) }) { Text("→") }
-                                TextButton(onClick = { replacingChord = clickedChord }) { Text("Substituir") }
-                                if (canSimplify) {
-                                    TextButton(onClick = { simplifyingChord = clickedChord }) { Text("Simplificar") }
+                                IconButton(onClick = { moveChordSpan(clickedChord, -1) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(AppIcons.ChevronLeft, contentDescription = "Mover para a esquerda", modifier = Modifier.size(18.dp))
                                 }
-                                TextButton(onClick = { deleteChordSpan(clickedChord) }) {
-                                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                                IconButton(onClick = { moveChordSpan(clickedChord, 1) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(AppIcons.Chevron, contentDescription = "Mover para a direita", modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = { replacingChord = clickedChord }, modifier = Modifier.size(36.dp)) {
+                                    Icon(AppIcons.Swap, contentDescription = "Substituir acorde", modifier = Modifier.size(18.dp))
+                                }
+                                if (canSimplify) {
+                                    IconButton(onClick = { simplifyingChord = clickedChord }, modifier = Modifier.size(36.dp)) {
+                                        Icon(AppIcons.Simplify, contentDescription = "Simplificar acorde", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                IconButton(onClick = { deleteChordSpan(clickedChord) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        AppIcons.Trash,
+                                        contentDescription = "Excluir acorde",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
                             }
                         }
