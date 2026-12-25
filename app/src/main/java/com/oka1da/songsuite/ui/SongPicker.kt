@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -60,6 +62,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -110,8 +113,12 @@ internal fun SongPicker(
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     var viewing by rememberSaveable { mutableStateOf(false) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var inlineFocused by remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
     val focus = LocalFocusManager.current
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    var imeWasVisible by remember { mutableStateOf(false) }
     val pager = rememberPagerState { SOURCES.size }
     val pills = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -124,11 +131,22 @@ internal fun SongPicker(
     LaunchedEffect(searchExpanded) {
         if (searchExpanded) searchFocus.requestFocus()
     }
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible && inlineFocused) {
+            inlineFocused = false
+            focus.clearFocus()
+        }
+        imeWasVisible = imeVisible
+    }
 
     BackHandler {
         when {
             searchExpanded -> {
                 searchExpanded = false
+                focus.clearFocus()
+            }
+            inlineFocused -> {
+                inlineFocused = false
                 focus.clearFocus()
             }
             viewing -> viewing = false
@@ -175,6 +193,7 @@ internal fun SongPicker(
                                 { query = it },
                                 Modifier.fillMaxWidth().padding(end = 12.dp),
                                 focusRequester = searchFocus,
+                                onClear = { searchExpanded = false },
                             )
                         }
                     }
@@ -292,15 +311,26 @@ internal fun SongPicker(
                     item(key = "search-bar") {
                         Row(
                             Modifier
-                                .padding(start = 16.dp, end = 4.dp)
+                                .padding(start = 16.dp, end = if (inlineFocused) 16.dp else 4.dp)
                                 .graphicsLayer {
                                     alpha = if (listState.firstVisibleItemIndex > 0) 0f
                                     else (1f - listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            PillSearch(query, { query = it }, Modifier.weight(1f))
-                            PickerSortButton(sort) { sort = it }
+                            PillSearch(
+                                query,
+                                { query = it },
+                                Modifier.weight(1f).onFocusChanged { inlineFocused = it.isFocused },
+                                onClear = { inlineFocused = false },
+                            )
+                            AnimatedVisibility(
+                                visible = !inlineFocused,
+                                enter = expandHorizontally(tween(350, easing = FastOutSlowInEasing)) + fadeIn(tween(350, easing = FastOutSlowInEasing)),
+                                exit = shrinkHorizontally(tween(280, easing = FastOutSlowInEasing)) + fadeOut(tween(220)),
+                            ) {
+                                PickerSortButton(sort) { sort = it }
+                            }
                         }
                     }
                     when (source) {

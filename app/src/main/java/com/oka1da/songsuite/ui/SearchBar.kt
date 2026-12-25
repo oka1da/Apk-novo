@@ -54,6 +54,7 @@ internal fun PillSearch(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
     onSearch: () -> Unit = {},
+    onClear: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
@@ -102,6 +103,8 @@ internal fun PillSearch(
                     }
                 } else {
                     onQueryChange("")
+                    focus.clearFocus()
+                    onClear()
                 }
             },
             modifier = Modifier.size(40.dp),
