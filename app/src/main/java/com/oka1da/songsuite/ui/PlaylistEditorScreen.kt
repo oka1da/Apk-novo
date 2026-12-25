@@ -108,10 +108,10 @@ fun PlaylistEditorScreen(
             LazyColumn(Modifier.fillMaxSize().fadingEdges()) {
                 itemsIndexed(ids) { index, id ->
                     val song = library.song(id) ?: return@itemsIndexed
-                    ListItem(
-                        headlineContent = { Text("${index + 1}. ${song.title}") },
-                        supportingContent = { Text(song.artist) },
-                        trailingContent = {
+                    CompactRow(
+                        title = "${index + 1}. ${song.title}",
+                        subtitle = song.artist,
+                        trailing = {
                             Row {
                                 TextButton(onClick = { move(index, index - 1) }, enabled = index > 0) { Text("↑") }
                                 TextButton(onClick = { move(index, index + 1) }, enabled = index < ids.lastIndex) { Text("↓") }

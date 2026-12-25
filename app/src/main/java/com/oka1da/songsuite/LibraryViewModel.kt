@@ -36,6 +36,7 @@ class LibraryViewModel(application: Application, private val accountId: String, 
     var authorizingDrive by mutableStateOf(false)
         private set
     private var metadataJob: Job? = null
+    private val checkedMetadataIds = mutableSetOf<String>()
     private val backupListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         viewModelScope.launch {
             backup = backupStore.status()
@@ -94,11 +95,12 @@ class LibraryViewModel(application: Application, private val accountId: String, 
         if (metadataJob?.isActive == true) return
         val priorityIds = (library.recents + library.playlists.flatMap { it.songIds }).toSet()
         val pending = library.songs
-            .filter { it.needsMetadata() }
+            .filter { it.needsMetadata() && it.id !in checkedMetadataIds }
             .sortedByDescending { it.id in priorityIds }
         if (pending.isEmpty()) return
         metadataJob = viewModelScope.launch {
             for (song in pending) {
+                checkedMetadataIds += song.id
                 val meta = runCatching { MetadataService.fetchSongMetadata(song.title, song.artist) }.getOrNull()
                 if (meta != null && meta.hasAny()) {
                     val now = System.currentTimeMillis()

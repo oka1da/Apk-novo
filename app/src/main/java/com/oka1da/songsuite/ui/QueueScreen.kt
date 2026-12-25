@@ -97,11 +97,11 @@ internal fun QueueScreen(
         }
         LazyColumn(Modifier.fillMaxSize().padding(padding).fadingEdges()) {
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                ListItem(
-                    headlineContent = { Text("${index + 1}. ${song.title}") },
-                    supportingContent = { Text(song.artist) },
+                CompactRow(
+                    title = "${index + 1}. ${song.title}",
+                    subtitle = song.artist,
                     modifier = Modifier.clickable { onPlay(index) },
-                    trailingContent = {
+                    trailing = {
                         Row {
                             TextButton(onClick = { onChange { it.moveInQueue(song.id, -1) } }, enabled = index > 0) { Text("↑") }
                             TextButton(

@@ -1048,23 +1048,23 @@ internal fun SongRow(
     keyColor: Color? = null,
     onClick: () -> Unit,
 ) {
-    ListItem(
-        leadingContent = if (showArt) {
+    CompactRow(
+        title = song.title,
+        subtitle = songSubtitle(song),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongPress),
+        leading = if (showArt) {
             { RoundedArt(song.coverUrl.ifBlank { song.artistImageUrl }) }
         } else null,
-        headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Text(songSubtitle(song), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        trailingContent = {
-            Text(
-                song.key,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.labelLarge,
-                color = keyColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongPress),
+        trailing = if (song.key.isNotBlank()) {
+            {
+                Text(
+                    song.key,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = keyColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else null,
     )
 }
 

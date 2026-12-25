@@ -25,9 +25,10 @@ data class Song(val json: JSONObject) {
     val updatedAt: Long = json.optLong("updatedAt")
 
     fun needsMetadata(): Boolean =
-        metadataFetchedAt == 0L &&
-            title.isNotBlank() &&
-            (coverUrl.isBlank() || artistImageUrl.isBlank() || duration.isBlank() || style.isBlank() || style == "Outros")
+        title.isNotBlank() && (
+            (coverUrl.isBlank() && artistImageUrl.isBlank()) ||
+                (metadataFetchedAt == 0L && (duration.isBlank() || style.isBlank() || style == "Outros"))
+            )
 }
 
 /** Campos editáveis de uma cifra, como texto digitado no formulário. */

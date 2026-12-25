@@ -427,25 +427,18 @@ private fun LazyListScope.emptyRow() {
 
 private fun LazyListScope.songRows(songs: List<Song>, indent: Boolean = false, onAdd: (String) -> Unit) {
     itemsIndexed(songs) { _, song ->
-        ListItem(
-            leadingContent = {
+        CompactRow(
+            title = song.title,
+            subtitle = listOf(song.artist, song.key).filter { it.isNotBlank() }.joinToString(" · "),
+            modifier = Modifier.clickable { onAdd(song.id) }.padding(start = if (indent) 16.dp else 0.dp),
+            leading = {
                 Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                     Icon(AppIcons.Note, contentDescription = null, Modifier.padding(8.dp).size(20.dp))
                 }
             },
-            headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = {
-                Text(
-                    listOf(song.artist, song.key).filter { it.isNotBlank() }.joinToString(" · "),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            trailingContent = { AddButton(song.title) { onAdd(song.id) } },
-            modifier = Modifier.clickable { onAdd(song.id) }.padding(start = if (indent) 16.dp else 0.dp),
+            trailing = { AddButton(song.title) { onAdd(song.id) } },
         )
-        HorizontalDivider(Modifier.padding(start = 72.dp, end = 16.dp))
+        HorizontalDivider(Modifier.padding(start = if (indent) 80.dp else 64.dp, end = 16.dp))
     }
 }
 

@@ -40,14 +40,14 @@ object MetadataService {
     private var cachedGenres: List<Pair<Int, String>>? = null
 
     suspend fun fetchSongMetadata(title: String, artist: String): SongMetadata = withContext(Dispatchers.IO) {
-        val cleanTitle = title.trim()
+        val cleanTitle = cleanSearchTitle(title)
         val cleanArtist = artist.trim()
-        if (cleanTitle.isEmpty()) return@withContext SongMetadata()
+        if (cleanTitle.isEmpty() && cleanArtist.isEmpty()) return@withContext SongMetadata()
 
-        val query = listOf(cleanTitle, cleanArtist).filter { it.isNotEmpty() }.joinToString(" ")
+        val query = listOf(cleanTitle.ifEmpty { title.trim() }, cleanArtist).filter { it.isNotEmpty() }.joinToString(" ")
         val (itunes, deezer) = coroutineScope {
-            val itunesTask = async { runCatching { queryItunes(query) }.getOrNull() ?: SongMetadata() }
-            val deezerTask = async { runCatching { queryDeezer(cleanTitle, cleanArtist) }.getOrNull() ?: SongMetadata() }
+            val itunesTask = async { runCatching { queryItunes(query, cleanTitle, cleanArtist) }.getOrNull() ?: SongMetadata() }
+            val deezerTask = async { runCatching { queryDeezer(cleanTitle.ifEmpty { title.trim() }, cleanArtist) }.getOrNull() ?: SongMetadata() }
             itunesTask.await() to deezerTask.await()
         }
 
@@ -108,11 +108,27 @@ object MetadataService {
         parseDeezerTracks(searchBody).take(limit)
     }
 
-    private fun queryItunes(query: String): SongMetadata {
+    private fun cleanSearchTitle(raw: String): String =
+        raw.replace(Regex("\\s*[(\\[].*?[)\\]]"), "")
+            .replace(Regex("\\s*-\\s*(ao vivo|acustico|acústico|cifra|versao|versão).*$", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .ifEmpty { raw.trim() }
+
+    private fun queryItunes(query: String, title: String, artist: String): SongMetadata {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val body = getJson("https://itunes.apple.com/search?term=$encoded&entity=song&country=BR&limit=3")
-            ?: return SongMetadata()
-        return parseItunesSong(body)
+        var meta = getJson("https://itunes.apple.com/search?term=$encoded&entity=song&country=BR&limit=3")
+            ?.let(::parseItunesSong) ?: SongMetadata()
+
+        if (meta.coverUrl.isBlank() && artist.isNotEmpty()) {
+            val albumQuery = URLEncoder.encode("$title $artist", "UTF-8")
+            val albumMeta = getJson("https://itunes.apple.com/search?term=$albumQuery&entity=album&country=BR&limit=1")
+                ?.let(::parseItunesAlbum)
+            val fallbackArt = albumMeta?.coverUrl?.takeIf { it.isNotBlank() }
+                ?: getJson("https://itunes.apple.com/search?term=${URLEncoder.encode(artist, "UTF-8")}&entity=album&country=BR&limit=1")
+                    ?.let(::parseItunesAlbum)?.coverUrl.orEmpty()
+            if (fallbackArt.isNotBlank()) meta = meta.copy(coverUrl = fallbackArt)
+        }
+        return meta
     }
 
     private fun queryDeezer(title: String, artist: String): SongMetadata {
@@ -128,13 +144,26 @@ object MetadataService {
             body = getJson("https://api.deezer.com/search?q=${URLEncoder.encode(loose, "UTF-8")}&limit=3")
             first = body?.optJSONArray("data")?.optJSONObject(0)
         }
-        if (first == null) return SongMetadata()
-        var meta = parseDeezerTrackObject(first)
-        val trackId = first.optLong("id")
+        var meta = if (first != null) parseDeezerTrackObject(first) else SongMetadata()
+        val trackId = first?.optLong("id") ?: 0L
         if (trackId > 0 && meta.bpm <= 0) {
             val detail = getJson("https://api.deezer.com/track/$trackId")
             val bpm = detail?.optDouble("bpm", 0.0)?.toInt() ?: 0
             if (bpm in 30..240) meta = meta.copy(bpm = bpm)
+        }
+        if (meta.coverUrl.isBlank() && artist.isNotEmpty()) {
+            val albumBody = getJson("https://api.deezer.com/search/album?q=${URLEncoder.encode("$title $artist", "UTF-8")}&limit=1")
+            val albumCover = albumBody?.optJSONArray("data")?.optJSONObject(0)?.let { album ->
+                album.optString("cover_big").ifBlank { album.optString("cover_medium") }.replace("http://", "https://")
+            }.orEmpty()
+            if (albumCover.isNotBlank()) meta = meta.copy(coverUrl = albumCover)
+        }
+        if (meta.artistImageUrl.isBlank() && artist.isNotEmpty()) {
+            val artistBody = getJson("https://api.deezer.com/search/artist?q=${URLEncoder.encode(artist, "UTF-8")}&limit=1")
+            val artistPic = artistBody?.optJSONArray("data")?.optJSONObject(0)?.let { a ->
+                a.optString("picture_big").ifBlank { a.optString("picture_medium") }.replace("http://", "https://")
+            }.orEmpty()
+            if (artistPic.isNotBlank()) meta = meta.copy(artistImageUrl = artistPic)
         }
         return meta
     }
@@ -164,6 +193,15 @@ object MetadataService {
             .replace("100x100bb", "600x600bb")
             .replace("http://", "https://")
         return SongMetadata(style = genre, duration = duration, coverUrl = art)
+    }
+
+    internal fun parseItunesAlbum(root: JSONObject): SongMetadata {
+        val first = root.optJSONArray("results")?.optJSONObject(0) ?: return SongMetadata()
+        val genre = first.optString("primaryGenreName").trim()
+        val art = first.optString("artworkUrl100").trim()
+            .replace("100x100bb", "600x600bb")
+            .replace("http://", "https://")
+        return SongMetadata(style = genre, coverUrl = art)
     }
 
     internal fun parseDeezerTrackObject(track: JSONObject): SongMetadata {
