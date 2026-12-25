@@ -41,7 +41,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -120,7 +122,27 @@ private val SECTION_PRESETS = listOf(
 )
 
 private val SECTION_LINE = Regex("""^\s*\[[^\]]+]\s*$""")
+private val TOKEN_REGEX = Regex("""\S+""")
 private val EDITOR_BLUE = Color(0xFF38BDF8)
+
+private data class ChordSpan(val start: Int, val end: Int, val token: String)
+
+private fun findChordAt(content: String, cursor: Int): ChordSpan? {
+    if (content.isEmpty()) return null
+    val safe = cursor.coerceIn(0, content.length)
+    val lineStart = content.lastIndexOf('\n', (safe - 1).coerceAtLeast(0))
+        .let { if (it < 0 || safe == 0) 0 else it + 1 }
+    val lineEnd = content.indexOf('\n', safe).let { if (it < 0) content.length else it }
+    val line = content.substring(lineStart, lineEnd)
+    if (!Chords.isChordLine(line)) return null
+    val rel = safe - lineStart
+    for (m in TOKEN_REGEX.findAll(line)) {
+        if (rel in m.range.first..(m.range.last + 1) && Chords.isChord(m.value)) {
+            return ChordSpan(lineStart + m.range.first, lineStart + m.range.last + 1, m.value)
+        }
+    }
+    return null
+}
 
 private class ChordEditorTransformation(private val lyricColor: Color) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
@@ -172,6 +194,8 @@ fun SongEditorScreen(
     var showSectionMenu by remember { mutableStateOf(false) }
     var chordTriggerVisible by remember { mutableStateOf(false) }
     var chordBalloonOpen by remember { mutableStateOf(false) }
+    var replacingChord by remember { mutableStateOf<ChordSpan?>(null) }
+    var simplifyingChord by remember { mutableStateOf<ChordSpan?>(null) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -291,11 +315,64 @@ fun SongEditorScreen(
         content.substring(start, end)
     }
     val onChordLine = Chords.isChordLine(lineAtCursor)
-    LaunchedEffect(onChordLine) {
+    val clickedChord = remember(content, selectionStart, onChordLine) {
+        if (onChordLine) findChordAt(content, selectionStart) else null
+    }
+    LaunchedEffect(onChordLine, clickedChord) {
         if (!onChordLine) {
             chordTriggerVisible = false
             chordBalloonOpen = false
+            replacingChord = null
         }
+        if (clickedChord == null) {
+            replacingChord = null
+        }
+    }
+
+    fun moveChordSpan(span: ChordSpan, delta: Int) {
+        val lineStart = content.lastIndexOf('\n', (span.start - 1).coerceAtLeast(0))
+            .let { if (it < 0 || span.start == 0) 0 else it + 1 }
+        val lineEnd = content.indexOf('\n', span.end).let { if (it < 0) content.length else it }
+        if (delta < 0) {
+            if (span.start <= lineStart || content[span.start - 1] != ' ') return
+            val next = buildString {
+                append(content, 0, span.start - 1)
+                append(span.token)
+                if (span.end < lineEnd) append(' ')
+                append(content, span.end, content.length)
+            }
+            applyContentChange(next, span.start - 1)
+        } else {
+            val hasTrailingSpace = span.end < lineEnd && content[span.end] == ' '
+            val next = buildString {
+                append(content, 0, span.start)
+                append(' ')
+                append(span.token)
+                val afterStart = if (hasTrailingSpace) span.end + 1 else span.end
+                append(content, afterStart, content.length)
+            }
+            applyContentChange(next, span.start + 1)
+        }
+    }
+
+    fun replaceChordSpan(span: ChordSpan, newChord: String) {
+        val next = content.substring(0, span.start) + newChord + content.substring(span.end)
+        applyContentChange(next, span.start + newChord.length)
+    }
+
+    fun deleteChordSpan(span: ChordSpan) {
+        val lineStart = content.lastIndexOf('\n', (span.start - 1).coerceAtLeast(0))
+            .let { if (it < 0 || span.start == 0) 0 else it + 1 }
+        val lineEnd = content.indexOf('\n', span.end).let { if (it < 0) content.length else it }
+        val hasMoreAfter = span.end < lineEnd && content.substring(span.end, lineEnd).isNotBlank()
+        val next = if (hasMoreAfter) {
+            // Mantém espaços para não deslocar os próximos acordes da linha
+            content.substring(0, span.start) + " ".repeat(span.token.length) + content.substring(span.end)
+        } else {
+            val trimStart = content.substring(lineStart, span.start).trimEnd().length + lineStart
+            content.substring(0, trimStart) + content.substring(span.end)
+        }
+        applyContentChange(next, span.start.coerceAtMost(next.length))
     }
     val lyricColor = MaterialTheme.colorScheme.onSurface
     val visualTransformation = remember(lyricColor) { ChordEditorTransformation(lyricColor) }
@@ -529,24 +606,7 @@ fun SongEditorScreen(
                     val cursorScreenX = (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + cursorRect.left - hScroll.value).toInt()
                     val maxW = with(density) { maxWidth.roundToPx() }
 
-                    if (!chordBalloonOpen) {
-                        val btnSize = with(density) { 36.dp.roundToPx() }
-                        val x = cursorScreenX.coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - btnSize - 12).coerceAtLeast(12))
-                        val y = (cursorScreenY - btnSize - with(density) { 6.dp.roundToPx() }).coerceAtLeast(8)
-                        Surface(
-                            onClick = { chordBalloonOpen = true },
-                            shape = CircleShape,
-                            color = HIGHLIGHT_ORANGE,
-                            shadowElevation = 6.dp,
-                            modifier = Modifier
-                                .offset { IntOffset(x, y) }
-                                .size(36.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(AppIcons.Plus, contentDescription = "Inserir acorde", tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    } else {
+                    if (chordBalloonOpen || replacingChord != null) {
                         var balloonHeight by remember { mutableIntStateOf(with(density) { 86.dp.roundToPx() }) }
                         val y = (cursorScreenY - balloonHeight - with(density) { 8.dp.roundToPx() }).coerceAtLeast(8)
                         Surface(
@@ -570,8 +630,14 @@ fun SongEditorScreen(
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.surfaceVariant,
                                         modifier = Modifier.clip(CircleShape).clickable {
-                                            insertAtCursor("$chord ")
-                                            chordBalloonOpen = false
+                                            val target = replacingChord
+                                            if (target != null) {
+                                                replaceChordSpan(target, chord)
+                                                replacingChord = null
+                                            } else {
+                                                insertAtCursor("$chord ")
+                                                chordBalloonOpen = false
+                                            }
                                         },
                                     ) {
                                         Text(
@@ -583,6 +649,55 @@ fun SongEditorScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    } else if (clickedChord != null) {
+                        var barHeight by remember { mutableIntStateOf(with(density) { 42.dp.roundToPx() }) }
+                        val y = (cursorScreenY - barHeight - with(density) { 8.dp.roundToPx() }).coerceAtLeast(8)
+                        val simplified = Chords.simplify(clickedChord.token)
+                        val canSimplify = simplified != clickedChord.token
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .offset { IntOffset(0, y) }
+                                .onGloballyPositioned { barHeight = it.size.height },
+                        ) {
+                            Row(
+                                Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(onClick = { moveChordSpan(clickedChord, -1) }) { Text("←") }
+                                TextButton(onClick = { moveChordSpan(clickedChord, 1) }) { Text("→") }
+                                TextButton(onClick = { replacingChord = clickedChord }) { Text("Substituir") }
+                                if (canSimplify) {
+                                    TextButton(onClick = { simplifyingChord = clickedChord }) { Text("Simplificar") }
+                                }
+                                TextButton(onClick = { deleteChordSpan(clickedChord) }) {
+                                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    } else {
+                        val btnSize = with(density) { 36.dp.roundToPx() }
+                        val x = cursorScreenX.coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - btnSize - 12).coerceAtLeast(12))
+                        val y = (cursorScreenY - btnSize - with(density) { 6.dp.roundToPx() }).coerceAtLeast(8)
+                        Surface(
+                            onClick = { chordBalloonOpen = true },
+                            shape = CircleShape,
+                            color = HIGHLIGHT_ORANGE,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .offset { IntOffset(x, y) }
+                                .size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(AppIcons.Plus, contentDescription = "Inserir acorde", tint = Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -650,6 +765,28 @@ fun SongEditorScreen(
                 }
             }
         }
+    }
+
+    simplifyingChord?.let { span ->
+        val simple = Chords.simplify(span.token)
+        AlertDialog(
+            onDismissRequest = { simplifyingChord = null },
+            title = { Text("Simplificar ${span.token} → $simple") },
+            text = { Text("Deseja simplificar apenas este acorde ou todas as ocorrências dele na cifra?") },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        simplifyingChord = null
+                        replaceChordSpan(span, simple)
+                    }) { Text("Apenas este") }
+                    TextButton(onClick = {
+                        simplifyingChord = null
+                        applyContentChange(Chords.simplifyAll(content, span.token))
+                    }) { Text("Todos da cifra") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { simplifyingChord = null }) { Text("Cancelar") } },
+        )
     }
 
     if (confirmDiscard) {

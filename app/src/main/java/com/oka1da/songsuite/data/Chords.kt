@@ -126,4 +126,28 @@ object Chords {
         }
         return result.toList()
     }
+
+    /** Simplifica um acorde para a tríade básica (ex.: G5+ -> G, Em7M -> Em, D/F# -> D). */
+    fun simplify(token: String): String {
+        if (!isChord(token)) return token
+        val (pre, core, post) = unwrap(token)
+        val root = ROOT.find(core)?.value ?: return token
+        val rest = core.drop(root.length)
+        val minor = rest.startsWith("m") && !rest.startsWith("maj", ignoreCase = true)
+        return pre + root + (if (minor) "m" else "") + post
+    }
+
+    /** Simplifica todas as ocorrências de [targetToken] nas linhas de acordes da cifra. */
+    fun simplifyAll(content: String, targetToken: String): String {
+        val targetCore = unwrap(targetToken).core
+        val simplifiedCore = unwrap(simplify(targetToken)).core
+        if (targetCore == simplifiedCore) return content
+        return content.split('\n').joinToString("\n") { line ->
+            if (!isChordLine(line)) line
+            else TOKEN.replace(line) { m ->
+                val (pre, core, post) = unwrap(m.value)
+                if (core == targetCore) pre + simplifiedCore + post else m.value
+            }
+        }
+    }
 }
