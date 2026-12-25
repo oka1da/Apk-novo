@@ -18,6 +18,7 @@ internal object AppIcons {
     val Note = lineIcon("M9 18V5l12-2v13" + circle(6f, 18f, 3f) + circle(18f, 16f, 3f))
     val Chevron = lineIcon("M9 6l6 6-6 6")
     val ChevronLeft = lineIcon("M15 6l-6 6 6 6")
+    val ChevronDown = lineIcon("M6 9l6 6 6-6")
     val Swap = lineIcon("M7 16V4M7 4L3 8M7 4l4 4M17 8v12M17 20l4-4M17 20l-4-4")
     val Simplify = lineIcon("M12 2.5l2.2 6.3L20.5 11l-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2Z")
     val Trash = lineIcon("M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3")

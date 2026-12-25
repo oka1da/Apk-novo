@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,12 +47,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -130,8 +135,68 @@ private fun highlightChords(content: String, lyricColor: Color): AnnotatedString
     }
 }
 
-/** Diagramas básicos de violão (-1 = abafada, 0 = solta, 1..12 = casa). */
-private val CHORD_SHAPES = mapOf(
+private enum class ReaderInstrument(
+    val label: String,
+    val subtitle: String,
+    val strings: Int,
+) {
+    Violao("Violão", "6 cordas · E A D G B E", 6),
+    Guitarra("Guitarra", "6 cordas · E A D G B E", 6),
+    Ukulele("Ukulele", "4 cordas · G C E A", 4),
+    Cavaquinho("Cavaquinho", "4 cordas · D G B D", 4),
+    Teclado("Teclado", "Piano · Teclas", 0),
+    Baixo("Baixo", "4 cordas · E A D G", 4),
+}
+
+private val NOTE_TO_SEMITONE = mapOf(
+    "C" to 0, "C#" to 1, "Db" to 1, "D" to 2, "D#" to 3, "Eb" to 3,
+    "E" to 4, "F" to 5, "F#" to 6, "Gb" to 6, "G" to 7, "G#" to 8,
+    "Ab" to 8, "A" to 9, "A#" to 10, "Bb" to 10, "B" to 11,
+)
+
+private val ROOT_REGEX = Regex("""^[A-G][#b]?""")
+private val TOKEN_REGEX_READER = Regex("""\S+""")
+
+private fun adaptChordForInstrument(token: String, instrument: ReaderInstrument): String {
+    if (!Chords.isChord(token)) return token
+    return when (instrument) {
+        ReaderInstrument.Violao, ReaderInstrument.Guitarra, ReaderInstrument.Teclado -> token
+        ReaderInstrument.Ukulele, ReaderInstrument.Cavaquinho -> {
+            val base = token.substringBefore("/")
+            val hasSeven = base.contains("7") && !base.contains("7M") && !base.contains("maj7")
+            val simple = Chords.simplify(base)
+            if (hasSeven && !simple.endsWith("7")) "${simple}7" else simple
+        }
+        ReaderInstrument.Baixo -> {
+            val slashBass = token.substringAfter("/", "").let { ROOT_REGEX.find(it)?.value }
+            slashBass ?: ROOT_REGEX.find(token)?.value ?: token
+        }
+    }
+}
+
+private fun adaptContentForInstrument(content: String, instrument: ReaderInstrument): String {
+    if (instrument == ReaderInstrument.Violao ||
+        instrument == ReaderInstrument.Guitarra ||
+        instrument == ReaderInstrument.Teclado
+    ) return content
+    return content.split('\n').joinToString("\n") { line ->
+        if (!Chords.isChordLine(line)) {
+            line
+        } else {
+            val out = StringBuilder()
+            for (m in TOKEN_REGEX_READER.findAll(line)) {
+                var pad = m.range.first - out.length
+                if (pad < 1 && out.isNotEmpty()) pad = 1
+                repeat(pad.coerceAtLeast(0)) { out.append(' ') }
+                out.append(adaptChordForInstrument(m.value, instrument))
+            }
+            out.toString()
+        }
+    }
+}
+
+/** Diagramas de violão/guitarra (6 cordas: E A D G B E; -1 = abafada, 0 = solta, 1..12 = casa). */
+private val GUITAR_SHAPES = mapOf(
     "C" to intArrayOf(-1, 3, 2, 0, 1, 0),
     "Cm" to intArrayOf(-1, 3, 5, 5, 4, 3),
     "C7" to intArrayOf(-1, 3, 2, 3, 1, 0),
@@ -179,13 +244,225 @@ private val CHORD_SHAPES = mapOf(
     "G#m" to intArrayOf(4, 6, 6, 4, 4, 4),
 )
 
+/** Diagramas de Ukulele (4 cordas: G C E A). */
+private val UKULELE_SHAPES = mapOf(
+    "C" to intArrayOf(0, 0, 0, 3),
+    "Cm" to intArrayOf(0, 3, 3, 3),
+    "C7" to intArrayOf(0, 0, 0, 1),
+    "D" to intArrayOf(2, 2, 2, 0),
+    "Dm" to intArrayOf(2, 2, 1, 0),
+    "D7" to intArrayOf(2, 2, 2, 3),
+    "E" to intArrayOf(4, 4, 4, 2),
+    "Em" to intArrayOf(0, 4, 3, 2),
+    "E7" to intArrayOf(1, 2, 0, 2),
+    "F" to intArrayOf(2, 0, 1, 0),
+    "Fm" to intArrayOf(1, 0, 1, 3),
+    "F7" to intArrayOf(2, 3, 1, 0),
+    "G" to intArrayOf(0, 2, 3, 2),
+    "Gm" to intArrayOf(0, 2, 3, 1),
+    "G7" to intArrayOf(0, 2, 1, 2),
+    "A" to intArrayOf(2, 1, 0, 0),
+    "Am" to intArrayOf(2, 0, 0, 0),
+    "A7" to intArrayOf(0, 1, 0, 0),
+    "B" to intArrayOf(4, 3, 2, 2),
+    "Bm" to intArrayOf(4, 2, 2, 2),
+    "B7" to intArrayOf(2, 3, 2, 2),
+    "Bb" to intArrayOf(3, 2, 1, 1),
+    "Eb" to intArrayOf(0, 3, 3, 1),
+    "Ab" to intArrayOf(5, 3, 4, 3),
+    "F#m" to intArrayOf(2, 1, 2, 0),
+    "C#m" to intArrayOf(6, 4, 4, 4),
+    "G#m" to intArrayOf(4, 3, 4, 2),
+)
+
+/** Diagramas de Cavaquinho (4 cordas: D G B D). */
+private val CAVAQUINHO_SHAPES = mapOf(
+    "C" to intArrayOf(2, 0, 1, 2),
+    "Cm" to intArrayOf(1, 0, 1, 1),
+    "C7" to intArrayOf(2, 3, 1, 2),
+    "D" to intArrayOf(0, 2, 3, 4),
+    "Dm" to intArrayOf(0, 2, 3, 3),
+    "D7" to intArrayOf(0, 2, 1, 0),
+    "E" to intArrayOf(2, 1, 0, 2),
+    "Em" to intArrayOf(2, 0, 0, 2),
+    "E7" to intArrayOf(2, 1, 3, 2),
+    "F" to intArrayOf(3, 2, 1, 3),
+    "Fm" to intArrayOf(3, 1, 1, 3),
+    "F7" to intArrayOf(3, 2, 4, 3),
+    "G" to intArrayOf(0, 0, 0, 0),
+    "Gm" to intArrayOf(5, 3, 3, 5),
+    "G7" to intArrayOf(0, 0, 0, 3),
+    "A" to intArrayOf(2, 2, 2, 2),
+    "Am" to intArrayOf(2, 2, 1, 2),
+    "A7" to intArrayOf(2, 0, 2, 2),
+    "B" to intArrayOf(4, 4, 4, 4),
+    "Bm" to intArrayOf(4, 4, 3, 4),
+    "B7" to intArrayOf(4, 2, 4, 4),
+    "Bb" to intArrayOf(3, 3, 3, 3),
+    "Eb" to intArrayOf(1, 3, 4, 5),
+    "Ab" to intArrayOf(1, 1, 1, 1),
+    "F#m" to intArrayOf(4, 2, 2, 4),
+    "C#m" to intArrayOf(2, 1, 2, 2),
+    "G#m" to intArrayOf(6, 4, 4, 6),
+)
+
+private fun lookupFrets(chord: String, shapes: Map<String, IntArray>): IntArray? {
+    val base = chord.substringBefore("/")
+    val simple = Chords.simplify(base)
+    return shapes[base] ?: shapes[simple] ?: shapes[base.take(2)] ?: shapes[base.take(1)]
+}
+
+private fun chordPitchClasses(chord: String): Set<Int> {
+    val base = chord.substringBefore("/")
+    val rootStr = ROOT_REGEX.find(base)?.value ?: return emptySet()
+    val root = NOTE_TO_SEMITONE[rootStr] ?: return emptySet()
+    val rest = base.drop(rootStr.length)
+    val isMinor = rest.startsWith("m") && !rest.startsWith("maj")
+    val isDim = rest.contains("dim") || rest.contains("°") || rest.contains("º")
+    val isAug = rest.contains("aug") || rest.contains("5+") || rest.contains("+")
+    val isSus4 = rest.contains("sus4") || rest == "4"
+    val isSus2 = rest.contains("sus2")
+    val third = when {
+        isSus4 -> 5
+        isSus2 -> 2
+        isMinor || isDim -> 3
+        else -> 4
+    }
+    val fifth = when {
+        isDim -> 6
+        isAug -> 8
+        else -> 7
+    }
+    val notes = mutableSetOf(root, (root + third) % 12, (root + fifth) % 12)
+    when {
+        rest.contains("7M") || rest.contains("maj7") -> notes += (root + 11) % 12
+        rest.contains("7") -> notes += (root + 10) % 12
+        rest.contains("6") -> notes += (root + 9) % 12
+    }
+    return notes
+}
+
+private fun bassFretPosition(chord: String): IntArray {
+    // Cordas do baixo: E(4), A(9), D(2), G(7)
+    val open = intArrayOf(4, 9, 2, 7)
+    val noteStr = chord.substringAfter("/", "").let { ROOT_REGEX.find(it)?.value }
+        ?: ROOT_REGEX.find(chord)?.value
+        ?: return intArrayOf(-1, -1, -1, -1)
+    val target = NOTE_TO_SEMITONE[noteStr] ?: return intArrayOf(-1, -1, -1, -1)
+    var bestString = 0
+    var bestFret = 12
+    for (s in open.indices) {
+        val fret = Math.floorMod(target - open[s], 12)
+        if (fret < bestFret) {
+            bestFret = fret
+            bestString = s
+        }
+    }
+    return IntArray(4) { if (it == bestString) bestFret else -1 }
+}
+
 @Composable
-private fun ChordDiagram(chord: String) {
-    val baseChord = chord.substringBefore("/")
-    val frets = CHORD_SHAPES[baseChord] ?: CHORD_SHAPES[baseChord.take(2)] ?: CHORD_SHAPES[baseChord.take(1)]
+private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null) {
+    val stringCount = frets.size
+    val positive = frets.filter { it > 0 }
+    val minFret = positive.minOrNull() ?: 1
+    val maxFret = positive.maxOrNull() ?: 1
+    val startFret = if (maxFret > 4) minFret else 1
+    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val dotColor = dotHighlight ?: MaterialTheme.colorScheme.onSurface
+    Canvas(Modifier.size(width = if (stringCount == 6) 48.dp else 40.dp, height = 56.dp)) {
+        val topPad = 10.dp.toPx()
+        val bottomPad = 4.dp.toPx()
+        val hPad = 4.dp.toPx()
+        val gridW = size.width - hPad * 2
+        val gridH = size.height - topPad - bottomPad
+        val colStep = gridW / (stringCount - 1).coerceAtLeast(1).toFloat()
+        val rowStep = gridH / 4f
+
+        for (s in 0 until stringCount) {
+            val x = hPad + s * colStep
+            drawLine(lineColor, Offset(x, topPad), Offset(x, topPad + gridH), strokeWidth = 1.dp.toPx())
+        }
+        for (f in 0..4) {
+            val y = topPad + f * rowStep
+            val stroke = if (f == 0 && startFret == 1) 2.5.dp.toPx() else 1.dp.toPx()
+            drawLine(lineColor, Offset(hPad, y), Offset(hPad + gridW, y), strokeWidth = stroke)
+        }
+        for (s in 0 until stringCount) {
+            val x = hPad + s * colStep
+            val fret = frets[s]
+            if (fret == -1) {
+                val r = 2.2.dp.toPx()
+                val cy = topPad - 5.dp.toPx()
+                drawLine(lineColor, Offset(x - r, cy - r), Offset(x + r, cy + r), strokeWidth = 1.2.dp.toPx())
+                drawLine(lineColor, Offset(x - r, cy + r), Offset(x + r, cy - r), strokeWidth = 1.2.dp.toPx())
+            } else if (fret == 0) {
+                drawCircle(
+                    if (dotHighlight != null) dotHighlight else lineColor,
+                    radius = 2.6.dp.toPx(),
+                    center = Offset(x, topPad - 5.dp.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()),
+                )
+            } else {
+                val rel = fret - startFret + 1
+                if (rel in 1..4) {
+                    val cy = topPad + (rel - 0.5f) * rowStep
+                    drawCircle(dotColor, radius = 3.8.dp.toPx(), center = Offset(x, cy))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PianoChordDiagram(chord: String) {
+    val active = remember(chord) { chordPitchClasses(chord) }
+    val whitePitches = intArrayOf(0, 2, 4, 5, 7, 9, 11)
+    val blackSpecs = listOf(1 to 0, 3 to 1, 6 to 3, 8 to 4, 10 to 5) // pitchClass to whiteIndexLeft
+    val borderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val whiteFill = MaterialTheme.colorScheme.surfaceContainerHighest
+    val blackFill = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+    Canvas(Modifier.size(width = 62.dp, height = 46.dp)) {
+        val wKeyW = size.width / whitePitches.size
+        val h = size.height
+        val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        whitePitches.forEachIndexed { idx, pitch ->
+            val x = idx * wKeyW
+            val fill = if (pitch in active) HIGHLIGHT_ORANGE else whiteFill
+            drawRoundRect(
+                color = fill,
+                topLeft = Offset(x + 0.5f, 0f),
+                size = Size(wKeyW - 1f, h),
+                cornerRadius = radius,
+            )
+            drawRoundRect(
+                color = borderColor,
+                topLeft = Offset(x + 0.5f, 0f),
+                size = Size(wKeyW - 1f, h),
+                cornerRadius = radius,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx()),
+            )
+        }
+        val bKeyW = wKeyW * 0.62f
+        val bKeyH = h * 0.60f
+        blackSpecs.forEach { (pitch, leftWhiteIdx) ->
+            val x = (leftWhiteIdx + 1) * wKeyW - bKeyW / 2f
+            val fill = if (pitch in active) HIGHLIGHT_ORANGE else blackFill
+            drawRoundRect(
+                color = fill,
+                topLeft = Offset(x, 0f),
+                size = Size(bKeyW, bKeyH),
+                cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChordDiagram(chord: String, instrument: ReaderInstrument) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(64.dp),
+        modifier = Modifier.width(if (instrument == ReaderInstrument.Teclado) 70.dp else 64.dp),
     ) {
         Text(
             chord,
@@ -196,58 +473,18 @@ private fun ChordDiagram(chord: String) {
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
-        if (frets != null) {
-            val positive = frets.filter { it > 0 }
-            val minFret = positive.minOrNull() ?: 1
-            val maxFret = positive.maxOrNull() ?: 1
-            val startFret = if (maxFret > 4) minFret else 1
-            val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-            val dotColor = MaterialTheme.colorScheme.onSurface
-            Canvas(Modifier.size(width = 48.dp, height = 56.dp)) {
-                val topPad = 10.dp.toPx()
-                val bottomPad = 4.dp.toPx()
-                val hPad = 4.dp.toPx()
-                val gridW = size.width - hPad * 2
-                val gridH = size.height - topPad - bottomPad
-                val colStep = gridW / 5f
-                val rowStep = gridH / 4f
-
-                // Cordas verticais
-                for (s in 0..5) {
-                    val x = hPad + s * colStep
-                    drawLine(lineColor, Offset(x, topPad), Offset(x, topPad + gridH), strokeWidth = 1.dp.toPx())
-                }
-                // Trastes horizontais
-                for (f in 0..4) {
-                    val y = topPad + f * rowStep
-                    val stroke = if (f == 0 && startFret == 1) 2.5.dp.toPx() else 1.dp.toPx()
-                    drawLine(lineColor, Offset(hPad, y), Offset(hPad + gridW, y), strokeWidth = stroke)
-                }
-                // Marcadores e dedos
-                for (s in 0..5) {
-                    val x = hPad + s * colStep
-                    val fret = frets[s]
-                    if (fret == -1) {
-                        val r = 2.2.dp.toPx()
-                        val cy = topPad - 5.dp.toPx()
-                        drawLine(lineColor, Offset(x - r, cy - r), Offset(x + r, cy + r), strokeWidth = 1.2.dp.toPx())
-                        drawLine(lineColor, Offset(x - r, cy + r), Offset(x + r, cy - r), strokeWidth = 1.2.dp.toPx())
-                    } else if (fret == 0) {
-                        drawCircle(
-                            lineColor,
-                            radius = 2.5.dp.toPx(),
-                            center = Offset(x, topPad - 5.dp.toPx()),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()),
-                        )
-                    } else {
-                        val rel = fret - startFret + 1
-                        if (rel in 1..4) {
-                            val cy = topPad + (rel - 0.5f) * rowStep
-                            drawCircle(dotColor, radius = 3.8.dp.toPx(), center = Offset(x, cy))
-                        }
-                    }
-                }
+        when (instrument) {
+            ReaderInstrument.Violao, ReaderInstrument.Guitarra -> {
+                lookupFrets(chord, GUITAR_SHAPES)?.let { FretboardDiagram(it) }
             }
+            ReaderInstrument.Ukulele -> {
+                lookupFrets(chord, UKULELE_SHAPES)?.let { FretboardDiagram(it) }
+            }
+            ReaderInstrument.Cavaquinho -> {
+                lookupFrets(chord, CAVAQUINHO_SHAPES)?.let { FretboardDiagram(it) }
+            }
+            ReaderInstrument.Teclado -> PianoChordDiagram(chord)
+            ReaderInstrument.Baixo -> FretboardDiagram(bassFretPosition(chord), dotHighlight = HIGHLIGHT_ORANGE)
         }
     }
 }
@@ -404,11 +641,17 @@ fun ReaderScreen(
         playing = false
     }
 
+    var selectedInstrument by rememberSaveable { mutableStateOf(ReaderInstrument.Violao) }
+    var instrumentMenuOpen by remember { mutableStateOf(false) }
+
     val transposedContent = remember(song.content, semitones, song.key) {
         Chords.transpose(song.content, semitones, song.key)
     }
-    val chords = remember(transposedContent) { Chords.extractChords(transposedContent) }
-    val sections = remember(transposedContent) { splitSections(transposedContent) }
+    val adaptedContent = remember(transposedContent, selectedInstrument) {
+        adaptContentForInstrument(transposedContent, selectedInstrument)
+    }
+    val chords = remember(adaptedContent) { Chords.extractChords(adaptedContent) }
+    val sections = remember(adaptedContent) { splitSections(adaptedContent) }
     val lyricColor = MaterialTheme.colorScheme.onSurface
     val displayKey = remember(song.key, semitones) {
         song.key.ifBlank { "C" }.let { Chords.transposeKey(it, semitones) }
@@ -490,24 +733,92 @@ fun ReaderScreen(
                 )
             }
 
-            val metaParts = listOfNotNull(
-                if (song.tuning.isNotEmpty()) tuningLabel(song.tuning) else "Violão",
-                if (song.capo > 0) "Capo ${song.capo}" else null,
+            val extraMeta = listOfNotNull(
+                if ((selectedInstrument == ReaderInstrument.Violao || selectedInstrument == ReaderInstrument.Guitarra) &&
+                    song.tuning.isNotEmpty()
+                ) tuningLabel(song.tuning) else null,
+                if (song.capo > 0 && selectedInstrument != ReaderInstrument.Teclado && selectedInstrument != ReaderInstrument.Baixo) {
+                    "Capo ${song.capo}"
+                } else null,
                 song.duration.ifBlank { null },
             )
-            Text(
-                metaParts.joinToString("  •  "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 8.dp),
-            )
+            ) {
+                Box {
+                    Surface(
+                        onClick = { instrumentMenuOpen = true },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                selectedInstrument.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Icon(
+                                AppIcons.ChevronDown,
+                                contentDescription = "Alternar instrumento",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = instrumentMenuOpen,
+                        onDismissRequest = { instrumentMenuOpen = false },
+                    ) {
+                        ReaderInstrument.entries.forEach { inst ->
+                            val isSelected = inst == selectedInstrument
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            inst.label,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            inst.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    selectedInstrument = inst
+                                    instrumentMenuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
+                if (extraMeta.isNotEmpty()) {
+                    Text(
+                        "  •  " + extraMeta.joinToString("  •  "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
 
             if (chords.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(chords, key = { it }) { chord -> ChordDiagram(chord) }
+                    items(chords, key = { "${selectedInstrument.name}:$it" }) { chord ->
+                        ChordDiagram(chord, selectedInstrument)
+                    }
                 }
             } else {
                 Spacer(Modifier.height(12.dp))
