@@ -202,7 +202,7 @@ private fun SectionBodyText(
             if (idx > 0 && isChord) {
                 val prev = bodyLines[idx - 1]
                 if (prev.isNotBlank() && !Chords.isChordLine(prev)) {
-                    Spacer(Modifier.height(7.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
             }
             val highlighted = remember(line, lyricColor) { highlightChords(line, lyricColor) }
@@ -210,7 +210,7 @@ private fun SectionBodyText(
                 text = highlighted,
                 fontFamily = FontFamily.Monospace,
                 fontSize = fontSize.sp,
-                lineHeight = (fontSize * 1.45f).sp,
+                lineHeight = if (isChord) (fontSize * 1.15f).sp else (fontSize * 1.35f).sp,
             )
         }
     }
