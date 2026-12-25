@@ -1495,6 +1495,7 @@ private fun StartOverview(
                         Icon(
                             if (gridPlaylists) AppIcons.ListView else AppIcons.GridView,
                             contentDescription = if (gridPlaylists) "Visualizar em lista" else "Visualizar em grade",
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 },
