@@ -37,6 +37,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -190,6 +191,14 @@ internal fun SongPicker(
                 return@Column
             }
 
+            val pillColors = FilterChipDefaults.filterChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+            )
             LazyRow(
                 state = pills,
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -201,6 +210,8 @@ internal fun SongPicker(
                         onClick = { scope.launch { pager.animateScrollToPage(index) } },
                         label = { Text(name) },
                         shape = CircleShape,
+                        border = null,
+                        colors = pillColors,
                     )
                 }
             }

@@ -35,6 +35,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -150,6 +151,10 @@ fun HomeScreen(
     val focus = LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }
     val overview = pager.targetPage == 0
+    val pagePosition = (pager.currentPage + pager.currentPageOffsetFraction).coerceAtLeast(0f)
+    val tabProgress = pagePosition.coerceIn(0f, 1f)
+    val overviewAlpha = (1f - tabProgress / 0.65f).coerceIn(0f, 1f)
+    val searchAlpha = ((tabProgress - 0.60f) / 0.40f).coerceIn(0f, 1f)
     val tab = pager.targetPage - 1
     val tabKey = pillNames.getOrNull(tab) ?: "custom:${tabs.getOrNull(tab - pillNames.size)?.id}"
     val tabQuery = tabQueries[tabKey].orEmpty()
@@ -258,18 +263,43 @@ fun HomeScreen(
                         IconButton(onClick = onOpenMenu) { Icon(AppIcons.Menu, contentDescription = "Abrir menu") }
                     },
                     title = {
-                        if (overview) Text("SongSuite", fontWeight = FontWeight.Bold)
-                        else PillSearch(
-                            tabQuery,
-                            { tabQueries = if (it.isEmpty()) tabQueries - tabKey else tabQueries + (tabKey to it) },
-                            Modifier.fillMaxWidth().padding(end = 12.dp),
-                        )
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                            if (overviewAlpha > 0f) {
+                                Text(
+                                    "SongSuite",
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.graphicsLayer { alpha = overviewAlpha },
+                                )
+                            }
+                            if (searchAlpha > 0f) {
+                                PillSearch(
+                                    tabQuery,
+                                    { tabQueries = if (it.isEmpty()) tabQueries - tabKey else tabQueries + (tabKey to it) },
+                                    Modifier.fillMaxWidth().padding(end = 12.dp).graphicsLayer { alpha = searchAlpha },
+                                )
+                            }
+                        }
                     },
                     actions = {
-                        if (overview) IconButton(onClick = { onSearchingChange(true) }) { Icon(AppIcons.Search, "Pesquisar") }
-                        if (overview) IconButton(onClick = onOpenAccount,
-                            modifier = Modifier.semantics { contentDescription = if (accountName == "Convidado") "Abrir perfil local" else "Abrir conta Google" }) {
-                            AccountAvatar(accountName, accountPhoto)
+                        if (overviewAlpha > 0f) {
+                            Row(
+                                Modifier.graphicsLayer { alpha = overviewAlpha },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = { onSearchingChange(true) },
+                                    enabled = overviewAlpha > 0.1f,
+                                ) { Icon(AppIcons.Search, "Pesquisar") }
+                                IconButton(
+                                    onClick = onOpenAccount,
+                                    enabled = overviewAlpha > 0.1f,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = if (accountName == "Convidado") "Abrir perfil local" else "Abrir conta Google"
+                                    },
+                                ) {
+                                    AccountAvatar(accountName, accountPhoto)
+                                }
+                            }
                         }
                         AnimatedVisibility(visible = sortAtTop,
                             enter = expandHorizontally(tween(450, easing = FastOutSlowInEasing)) + fadeIn(tween(450, easing = FastOutSlowInEasing)),
@@ -292,6 +322,14 @@ fun HomeScreen(
             } else {
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
+                        val pillColors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                        )
                         LazyRow(
                             state = pills,
                             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -303,6 +341,8 @@ fun HomeScreen(
                                     onClick = { scope.launch { pager.animateScrollToPage(index + 1) } },
                                     label = { Text(label) },
                                     shape = CircleShape,
+                                    border = null,
+                                    colors = pillColors,
                                 )
                             }
                             if (tabs.size < Library.MAX_TABS) {
@@ -312,6 +352,8 @@ fun HomeScreen(
                                         onClick = { naming = "" },
                                         label = { Icon(AppIcons.Plus, contentDescription = "Nova pílula", Modifier.size(18.dp)) },
                                         shape = CircleShape,
+                                        border = null,
+                                        colors = pillColors,
                                     )
                                 }
                             }
