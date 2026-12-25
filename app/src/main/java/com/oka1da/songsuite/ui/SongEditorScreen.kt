@@ -1,6 +1,11 @@
 package com.oka1da.songsuite.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -108,6 +113,7 @@ import androidx.compose.ui.unit.sp
 import com.oka1da.songsuite.data.Chords
 import com.oka1da.songsuite.data.Song
 import com.oka1da.songsuite.data.SongDraft
+import kotlinx.coroutines.delay
 
 private val KEYS = listOf(
     "C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B",
@@ -132,8 +138,22 @@ private data class ChordTarget(
     val tapX: Float,
 )
 
+private enum class FooterPopup { Key, Capo }
+
 private fun isChordAreaLine(line: String): Boolean =
     Chords.isChordLine(line) || (line.isNotEmpty() && line.all { it == ' ' })
+
+private fun isChordAreaAt(lines: List<String>, index: Int): Boolean {
+    val line = lines.getOrNull(index) ?: return false
+    if (isChordAreaLine(line)) return true
+    if (line.isBlank()) {
+        val next = lines.getOrNull(index + 1) ?: return false
+        if (next.isNotBlank() && !SECTION_LINE.matches(next) && !Chords.isChordLine(next)) {
+            return true
+        }
+    }
+    return false
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -165,9 +185,21 @@ fun SongEditorScreen(
 
     var editorFontSizeFloat by rememberSaveable { mutableFloatStateOf(16f) }
     val editorFontSize = editorFontSizeFloat.toInt().coerceIn(11, 21)
+    var zoomBadgeTrigger by remember { mutableIntStateOf(0) }
+    var showZoomBadge by remember { mutableStateOf(false) }
     var transposeOffset by rememberSaveable { mutableIntStateOf(0) }
+    var capo by rememberSaveable { mutableIntStateOf(0) }
+    var activeFooterPopup by remember { mutableStateOf<FooterPopup?>(null) }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(zoomBadgeTrigger) {
+        if (zoomBadgeTrigger > 0) {
+            showZoomBadge = true
+            delay(1100)
+            showZoomBadge = false
+        }
+    }
 
     var selectedChord by remember { mutableStateOf<ChordSelection?>(null) }
     var chordTarget by remember { mutableStateOf<ChordTarget?>(null) }
@@ -207,11 +239,13 @@ fun SongEditorScreen(
     }
 
     val draft = SongDraft(title, artist, style, key, tuning, bpm, notes, duration, refUrl, content)
-    val close = { if (draft == initial) onClose() else confirmDiscard = true }
+    val hasChanges = draft != initial
+    val close = { if (!hasChanges) onClose() else confirmDiscard = true }
     BackHandler {
         when {
             previewMode -> previewMode = false
             showDetails -> showDetails = false
+            activeFooterPopup != null -> activeFooterPopup = null
             chordBalloonOpen || replacingChord != null -> {
                 chordBalloonOpen = false
                 replacingChord = null
@@ -244,6 +278,15 @@ fun SongEditorScreen(
         applyContentChange(Chords.transpose(content, semitones, key))
         key = Chords.transposeKey(key, semitones)
         transposeOffset += semitones
+    }
+
+    fun setCapo(targetCapo: Int) {
+        val clamped = targetCapo.coerceIn(0, 11)
+        val delta = clamped - capo
+        if (delta == 0) return
+        dismissChordOverlays()
+        applyContentChange(Chords.transpose(content, -delta, key))
+        capo = clamped
     }
 
     fun undo() {
@@ -435,40 +478,182 @@ fun SongEditorScreen(
                         onClick = { onSave(draft) },
                         enabled = title.isNotBlank() && artist.isNotBlank(),
                     ) {
-                        Text("Salvar", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Salvar",
+                            fontWeight = FontWeight.Bold,
+                            color = if (hasChanges && title.isNotBlank() && artist.isNotBlank()) {
+                                HIGHLIGHT_ORANGE
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
                     }
                 },
             )
         },
         bottomBar = {
             if (!previewMode) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                Column(Modifier.fillMaxWidth()) {
+                    AnimatedVisibility(
+                        visible = activeFooterPopup != null,
+                        enter = fadeIn() + slideInVertically { it / 3 },
+                        exit = fadeOut() + slideOutVertically { it / 3 },
                     ) {
-                        IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) {
-                            Icon(AppIcons.Undo, contentDescription = "Desfazer", modifier = Modifier.size(19.dp))
+                        val popup = activeFooterPopup
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                shadowElevation = 8.dp,
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (popup == FooterPopup.Key) {
+                                        TextButton(onClick = { transpose(-1) }) {
+                                            Text("−½", fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Text(
+                                            key,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = HIGHLIGHT_ORANGE,
+                                            modifier = Modifier.padding(horizontal = 8.dp),
+                                        )
+                                        TextButton(onClick = { transpose(1) }) {
+                                            Text("+½", fontWeight = FontWeight.SemiBold)
+                                        }
+                                        if (transposeOffset % 12 != 0) {
+                                            TextButton(onClick = { transpose(-transposeOffset) }) {
+                                                Text("Restaurar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    } else if (popup == FooterPopup.Capo) {
+                                        TextButton(
+                                            onClick = { setCapo(capo - 1) },
+                                            enabled = capo > 0,
+                                        ) {
+                                            Text("−", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        }
+                                        Text(
+                                            if (capo == 0) "Sem capo" else "${capo}ª casa",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (capo > 0) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 8.dp),
+                                        )
+                                        TextButton(
+                                            onClick = { setCapo(capo + 1) },
+                                            enabled = capo < 11,
+                                        ) {
+                                            Text("+", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        }
+                                        if (capo > 0) {
+                                            TextButton(onClick = { setCapo(0) }) {
+                                                Text("Restaurar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { activeFooterPopup = null },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            AppIcons.Close,
+                                            contentDescription = "Fechar",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) {
-                            Icon(AppIcons.Redo, contentDescription = "Refazer", modifier = Modifier.size(19.dp))
-                        }
-                        TextButton(onClick = { transpose(-1) }) { Text("−½") }
-                        Text(
-                            key,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = HIGHLIGHT_ORANGE,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                        TextButton(onClick = { transpose(1) }) { Text("+½") }
-                        if (transposeOffset % 12 != 0) {
-                            TextButton(onClick = { transpose(-transposeOffset) }) { Text("Restaurar") }
+                    }
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) {
+                                Icon(AppIcons.Undo, contentDescription = "Desfazer", modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) {
+                                Icon(AppIcons.Redo, contentDescription = "Refazer", modifier = Modifier.size(20.dp))
+                            }
+                            val keyActive = activeFooterPopup == FooterPopup.Key || transposeOffset % 12 != 0
+                            Surface(
+                                onClick = {
+                                    activeFooterPopup = if (activeFooterPopup == FooterPopup.Key) null else FooterPopup.Key
+                                },
+                                shape = CircleShape,
+                                color = if (keyActive) {
+                                    HIGHLIGHT_ORANGE.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Tom",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        key,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = HIGHLIGHT_ORANGE,
+                                    )
+                                }
+                            }
+                            val capoActive = activeFooterPopup == FooterPopup.Capo || capo > 0
+                            Surface(
+                                onClick = {
+                                    activeFooterPopup = if (activeFooterPopup == FooterPopup.Capo) null else FooterPopup.Capo
+                                },
+                                shape = CircleShape,
+                                color = if (capoActive) {
+                                    HIGHLIGHT_ORANGE.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Capo",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (capo > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (capo > 0) {
+                                        Text(
+                                            "${capo}ª",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = HIGHLIGHT_ORANGE,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -480,7 +665,13 @@ fun SongEditorScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .pinchZoom { zoom -> editorFontSizeFloat = (editorFontSizeFloat * zoom).coerceIn(11f, 21f) }
+                    .pinchZoom { zoom ->
+                        val next = (editorFontSizeFloat * zoom).coerceIn(11f, 21f)
+                        if (next != editorFontSizeFloat) {
+                            editorFontSizeFloat = next
+                            zoomBadgeTrigger++
+                        }
+                    }
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 contentAlignment = Alignment.TopCenter,
@@ -500,13 +691,39 @@ fun SongEditorScreen(
                     fontSize = editorFontSize.sp,
                     lineHeight = (editorFontSize * 1.5f).sp,
                 )
+                AnimatedVisibility(
+                    visible = showZoomBadge,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 6.dp,
+                    ) {
+                        Text(
+                            "${editorFontSize}px",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = HIGHLIGHT_ORANGE,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                }
             }
         } else {
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .pinchZoom { zoom -> editorFontSizeFloat = (editorFontSizeFloat * zoom).coerceIn(11f, 21f) },
+                    .pinchZoom { zoom ->
+                        val next = (editorFontSizeFloat * zoom).coerceIn(11f, 21f)
+                        if (next != editorFontSizeFloat) {
+                            editorFontSizeFloat = next
+                            zoomBadgeTrigger++
+                        }
+                    },
             ) {
                 val hPadDp = 16.dp
                 val vPadDp = 14.dp
@@ -530,7 +747,7 @@ fun SongEditorScreen(
                             .heightIn(min = minAreaHeight),
                     ) {
                         lines.forEachIndexed { index, lineText ->
-                            val isChordRow = isChordAreaLine(lineText) && focusedTextLineIndex != index
+                            val isChordRow = isChordAreaAt(lines, index) && focusedTextLineIndex != index
                             if (isChordRow) {
                                 ChordAreaRow(
                                     lineIndex = index,
@@ -922,6 +1139,27 @@ fun SongEditorScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = showZoomBadge,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 6.dp,
+                    ) {
+                        Text(
+                            "${editorFontSize}px",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = HIGHLIGHT_ORANGE,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
                     }
                 }
             }
