@@ -188,6 +188,34 @@ private fun highlightChords(content: String, lyricColor: Color): AnnotatedString
     }
 }
 
+@Composable
+private fun SectionBodyText(
+    body: String,
+    lyricColor: Color,
+    fontSize: Int,
+    modifier: Modifier = Modifier,
+) {
+    val bodyLines = remember(body) { body.split('\n') }
+    Column(modifier = modifier) {
+        bodyLines.forEachIndexed { idx, line ->
+            val isChord = Chords.isChordLine(line)
+            if (idx > 0 && isChord) {
+                val prev = bodyLines[idx - 1]
+                if (prev.isNotBlank() && !Chords.isChordLine(prev)) {
+                    Spacer(Modifier.height(7.dp))
+                }
+            }
+            val highlighted = remember(line, lyricColor) { highlightChords(line, lyricColor) }
+            Text(
+                text = highlighted,
+                fontFamily = FontFamily.Monospace,
+                fontSize = fontSize.sp,
+                lineHeight = (fontSize * 1.45f).sp,
+            )
+        }
+    }
+}
+
 private enum class ReaderDockPopup { Key, Capo, Settings }
 
 private enum class ReaderVersion(val label: String, val subtitle: String) {
@@ -1130,9 +1158,6 @@ fun ReaderScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 sections.forEach { section ->
-                    val highlighted = remember(section.body, lyricColor) {
-                        highlightChords(section.body, lyricColor)
-                    }
                     if (section.label != null) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -1141,14 +1166,13 @@ fun ReaderScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Box(Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = highlighted,
+                                SectionBodyText(
+                                    body = section.body,
+                                    lyricColor = lyricColor,
+                                    fontSize = effectiveFontSize,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 42.dp),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = effectiveFontSize.sp,
-                                    lineHeight = (effectiveFontSize * 1.5f).sp,
                                 )
                                 Box(
                                     Modifier
@@ -1177,14 +1201,13 @@ fun ReaderScreen(
                             }
                         }
                     } else {
-                        Text(
-                            text = highlighted,
+                        SectionBodyText(
+                            body = section.body,
+                            lyricColor = lyricColor,
+                            fontSize = effectiveFontSize,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 4.dp),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = effectiveFontSize.sp,
-                            lineHeight = (effectiveFontSize * 1.5f).sp,
                         )
                     }
                 }
