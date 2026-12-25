@@ -268,8 +268,13 @@ internal fun SongPicker(
                                 val open = term.isNotEmpty() || id in expanded
                                 item(key = id) {
                                     ListItem(
-                                        headlineContent = { Text(group.name, fontWeight = FontWeight.SemiBold) },
-                                        supportingContent = { Text("${songCount(group.songs.size)}  ${if (open) "▲" else "▼"}") },
+                                        headlineContent = { Text(group.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        supportingContent = {
+                                            Text(
+                                                "${songCount(group.songs.size)}  ${if (open) "▲" else "▼"}",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
                                         trailingContent = { AddButton(group.name, group.add) },
                                         modifier = Modifier.clickable { expanded = if (id in expanded) expanded - id else expanded + id },
                                     )
@@ -341,10 +346,11 @@ private fun LazyListScope.songRows(songs: List<Song>, indent: Boolean = false, o
                     Icon(AppIcons.Note, contentDescription = null, Modifier.padding(8.dp).size(20.dp))
                 }
             },
-            headlineContent = { Text(song.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = {
                 Text(
                     listOf(song.artist, song.key).filter { it.isNotBlank() }.joinToString(" · "),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

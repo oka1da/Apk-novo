@@ -593,8 +593,8 @@ private fun LazyListScope.groups(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 ListItem(
-                    headlineContent = { Text(name, fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text(songCount(members.size)) },
+                    headlineContent = { Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(songCount(members.size), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingContent = { Icon(AppIcons.Chevron, contentDescription = null) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
@@ -607,9 +607,13 @@ private fun LazyListScope.groups(
 private fun SongCard(song: Song, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = CARD_MODIFIER) {
         ListItem(
-            headlineContent = { Text(song.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            trailingContent = { Text(song.key, fontWeight = FontWeight.Bold) },
+            headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = {
+                Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            trailingContent = {
+                Text(song.key, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }
@@ -659,8 +663,8 @@ private fun LazyListScope.header(title: String, count: Int, action: String? = nu
             // Altura mínima igual com ou sem botão, para as margens das seções ficarem iguais
             Modifier
                 .fillMaxWidth()
-                .padding(start = if (onBack != null) 4.dp else 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
-                .heightIn(min = 48.dp)
+                .padding(start = if (onBack != null) 4.dp else 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)
+                .heightIn(min = 42.dp)
                 .graphicsLayer { if (fade != null) alpha = fade() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -670,12 +674,18 @@ private fun LazyListScope.header(title: String, count: Int, action: String? = nu
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(title) }
-                    withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                    withStyle(
+                        SpanStyle(
+                            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
                         append(" ($count)")
                     }
                 },
                 Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -687,7 +697,14 @@ private fun LazyListScope.header(title: String, count: Int, action: String? = nu
 }
 
 private fun LazyListScope.empty(text: String) {
-    item { Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), MaterialTheme.colorScheme.onSurfaceVariant) }
+    item {
+        Text(
+            text,
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 }
 
 private fun LazyListScope.songRows(songs: List<Song>, emptyText: String, onOpen: (Song) -> Unit) {
@@ -698,9 +715,13 @@ private fun LazyListScope.songRows(songs: List<Song>, emptyText: String, onOpen:
 @Composable
 internal fun SongRow(song: Song, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(song.title) },
-        supportingContent = { Text(song.artist) },
-        trailingContent = { Text(song.key, fontWeight = FontWeight.Bold) },
+        headlineContent = { Text(song.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        trailingContent = {
+            Text(song.key, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
         modifier = Modifier.clickable(onClick = onClick),
     )
 }
@@ -710,7 +731,7 @@ private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onP
     Card(onClick = onOpen, modifier = CARD_MODIFIER) {
         ListItem(
             headlineContent = { Text(playlist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(songCount(count)) },
+            supportingContent = { Text(songCount(count), color = MaterialTheme.colorScheme.onSurfaceVariant) },
             trailingContent = { if (count > 0) TextButton(onClick = onPlay) { Text("▶") } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
@@ -736,11 +757,10 @@ private fun LazyListScope.expandToggle(
 ) {
     if (hiddenCount <= 0 && !expanded) return
     item {
-        TextButton(
-            onClick = onToggle,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-        ) {
-            Text(if (expanded) "Ver menos" else "Ver mais ($hiddenCount)")
+        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
+            TextButton(onClick = onToggle) {
+                Text(if (expanded) "Ver menos" else "Ver mais ($hiddenCount)")
+            }
         }
     }
 }
@@ -817,9 +837,8 @@ private fun StartOverview(
                 PlaylistCard(playlist, library.songsOf(playlist).size, { onPlaylist(playlist) }, { onPlayPlaylist(playlist) })
             }
             expandToggle((library.playlists.size - 4).coerceAtLeast(0), expandedPlaylists) {
-                val collapsing = expandedPlaylists
                 expandedPlaylists = !expandedPlaylists
-                if (collapsing) scope.launch { listState.smoothScrollToTop() }
+                scope.launch { listState.smoothScrollToTop() }
             }
         }
         if (looseSongs.isNotEmpty()) {
@@ -827,9 +846,8 @@ private fun StartOverview(
             header("Sem setlist", looseSongs.size)
             songRows(visibleLoose, "", onSong)
             expandToggle((looseSongs.size - 3).coerceAtLeast(0), expandedLoose) {
-                val collapsing = expandedLoose
                 expandedLoose = !expandedLoose
-                if (collapsing) scope.launch { listState.smoothScrollToTop() }
+                scope.launch { listState.smoothScrollToTop() }
             }
         }
         if (library.settings.showRecent && allRecentSongs.isNotEmpty()) {
@@ -837,9 +855,8 @@ private fun StartOverview(
             header("Últimas tocadas", allRecentSongs.size)
             songRows(visibleRecent, "", onSong)
             expandToggle((allRecentSongs.size - recentLimit).coerceAtLeast(0), expandedRecent) {
-                val collapsing = expandedRecent
                 expandedRecent = !expandedRecent
-                if (collapsing) scope.launch { listState.smoothScrollToTop() }
+                scope.launch { listState.smoothScrollToTop() }
             }
         }
     }
