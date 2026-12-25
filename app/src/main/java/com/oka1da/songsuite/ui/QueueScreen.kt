@@ -98,7 +98,7 @@ internal fun QueueScreen(
         LazyColumn(Modifier.fillMaxSize().padding(padding).fadingEdges()) {
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
                 CompactRow(
-                    title = "${index + 1}. ${song.title}",
+                    title = song.title,
                     subtitle = song.artist,
                     modifier = Modifier.clickable { onPlay(index) },
                     trailing = {

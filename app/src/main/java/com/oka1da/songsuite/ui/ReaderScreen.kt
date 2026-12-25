@@ -493,7 +493,6 @@ fun ReaderScreen(
             val metaParts = listOfNotNull(
                 if (song.tuning.isNotEmpty()) tuningLabel(song.tuning) else "Violão",
                 if (song.capo > 0) "Capo ${song.capo}" else null,
-                if (song.bpm > 0) "${song.bpm} BPM" else null,
                 song.duration.ifBlank { null },
             )
             Text(

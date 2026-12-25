@@ -109,7 +109,7 @@ fun PlaylistEditorScreen(
                 itemsIndexed(ids) { index, id ->
                     val song = library.song(id) ?: return@itemsIndexed
                     CompactRow(
-                        title = "${index + 1}. ${song.title}",
+                        title = song.title,
                         subtitle = song.artist,
                         trailing = {
                             Row {
