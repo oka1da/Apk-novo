@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,9 +79,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.oka1da.songsuite.data.Library
 import com.oka1da.songsuite.data.Playlist
@@ -360,10 +364,7 @@ fun HomeScreen(
                         }
                         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { outerPage ->
                             if (outerPage == 0) {
-                                StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewPlaylist,
-                                    onAll = { scope.launch { pager.animateScrollToPage(1) } },
-                                    onSetlists = { scope.launch { pager.animateScrollToPage(2) } },
-                                )
+                                StartOverview(library, onOpenSong, onOpenPlaylist, onPlayPlaylist, onNewPlaylist)
                             } else {
                             val page = outerPage - 1
                             val pageKey = pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"
@@ -666,7 +667,18 @@ private fun LazyListScope.header(title: String, count: Int, action: String? = nu
             if (onBack != null) {
                 IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Voltar") }
             }
-            Text("$title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(title) }
+                    withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                        append(" ($count)")
+                    }
+                },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (action != null) TextButton(onClick = onAction) { Text(action) }
             sort?.invoke()
             more?.invoke()
@@ -705,11 +717,39 @@ private fun PlaylistCard(playlist: Playlist, count: Int, onOpen: () -> Unit, onP
     }
 }
 
+private suspend fun LazyListState.smoothScrollToTop() {
+    val avgItemPx = layoutInfo.visibleItemsInfo.takeIf { it.isNotEmpty() }
+        ?.let { items -> items.sumOf { it.size }.toFloat() / items.size } ?: 180f
+    val distance = firstVisibleItemIndex * avgItemPx + firstVisibleItemScrollOffset
+    if (distance > 0f) {
+        animateScrollBy(-distance, tween(durationMillis = 650, easing = FastOutSlowInEasing))
+    }
+    if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) {
+        animateScrollToItem(0)
+    }
+}
+
+private fun LazyListScope.expandToggle(
+    hiddenCount: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    if (hiddenCount <= 0 && !expanded) return
+    item {
+        TextButton(
+            onClick = onToggle,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+        ) {
+            Text(if (expanded) "Ver menos" else "Ver mais ($hiddenCount)")
+        }
+    }
+}
+
 /** Dock landing page; the pill strip deliberately has no extra "Início" pill. */
 @Composable
 private fun StartOverview(
     library: Library, onSong: (Song) -> Unit, onPlaylist: (Playlist) -> Unit, onPlayPlaylist: (Playlist) -> Unit,
-    onNewPlaylist: () -> Unit, onAll: () -> Unit, onSetlists: () -> Unit,
+    onNewPlaylist: () -> Unit,
 ) {
     if (library.songs.isEmpty() && library.playlists.isEmpty()) {
         Box(
@@ -759,23 +799,48 @@ private fun StartOverview(
         return
     }
 
+    var expandedPlaylists by rememberSaveable { mutableStateOf(false) }
+    var expandedLoose by rememberSaveable { mutableStateOf(false) }
+    var expandedRecent by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
     val songsInSetlists = library.playlists.flatMap { it.songIds }.toSet()
     val looseSongs = library.songs.filter { it.id !in songsInSetlists }.sortedBy { searchable(it.title) }
-    val recentSongs = library.songsByIds(library.recents).take(library.settings.normalized().recentDefaultCount)
-    Page {
+    val recentLimit = library.settings.normalized().recentDefaultCount
+    val allRecentSongs = library.songsByIds(library.recents)
+
+    Page { listState ->
         if (library.playlists.isNotEmpty()) {
-            header("Meus setlists", library.playlists.size, "Ver todos", onSetlists)
-            items(library.playlists.take(4), key = { "overview:${it.id}" }) { playlist ->
+            val visiblePlaylists = if (expandedPlaylists) library.playlists else library.playlists.take(4)
+            header("Meus setlists", library.playlists.size)
+            items(visiblePlaylists, key = { "overview:${it.id}" }) { playlist ->
                 PlaylistCard(playlist, library.songsOf(playlist).size, { onPlaylist(playlist) }, { onPlayPlaylist(playlist) })
+            }
+            expandToggle((library.playlists.size - 4).coerceAtLeast(0), expandedPlaylists) {
+                val collapsing = expandedPlaylists
+                expandedPlaylists = !expandedPlaylists
+                if (collapsing) scope.launch { listState.smoothScrollToTop() }
             }
         }
         if (looseSongs.isNotEmpty()) {
-            header("Sem setlist", looseSongs.size, "Ver todas", onAll)
-            songRows(looseSongs.take(3), "", onSong)
+            val visibleLoose = if (expandedLoose) looseSongs else looseSongs.take(3)
+            header("Sem setlist", looseSongs.size)
+            songRows(visibleLoose, "", onSong)
+            expandToggle((looseSongs.size - 3).coerceAtLeast(0), expandedLoose) {
+                val collapsing = expandedLoose
+                expandedLoose = !expandedLoose
+                if (collapsing) scope.launch { listState.smoothScrollToTop() }
+            }
         }
-        if (library.settings.showRecent && recentSongs.isNotEmpty()) {
-            header("Últimas tocadas", library.recents.size)
-            songRows(recentSongs, "", onSong)
+        if (library.settings.showRecent && allRecentSongs.isNotEmpty()) {
+            val visibleRecent = if (expandedRecent) allRecentSongs else allRecentSongs.take(recentLimit)
+            header("Últimas tocadas", allRecentSongs.size)
+            songRows(visibleRecent, "", onSong)
+            expandToggle((allRecentSongs.size - recentLimit).coerceAtLeast(0), expandedRecent) {
+                val collapsing = expandedRecent
+                expandedRecent = !expandedRecent
+                if (collapsing) scope.launch { listState.smoothScrollToTop() }
+            }
         }
     }
 }
