@@ -74,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -192,7 +193,7 @@ fun SongEditorScreen(
     var previewMode by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showSectionMenu by remember { mutableStateOf(false) }
-    var chordTriggerVisible by remember { mutableStateOf(false) }
+    var editorFocused by remember { mutableStateOf(false) }
     var chordBalloonOpen by remember { mutableStateOf(false) }
     var replacingChord by remember { mutableStateOf<ChordSpan?>(null) }
     var simplifyingChord by remember { mutableStateOf<ChordSpan?>(null) }
@@ -320,9 +321,8 @@ fun SongEditorScreen(
     val clickedChord = remember(content, selectionStart, onChordLine) {
         if (onChordLine) findChordAt(content, selectionStart) else null
     }
-    LaunchedEffect(onChordLine, clickedChord) {
-        if (!onChordLine) {
-            chordTriggerVisible = false
+    LaunchedEffect(onChordLine, clickedChord, editorFocused) {
+        if (!onChordLine || !editorFocused) {
             chordBalloonOpen = false
             replacingChord = null
         }
@@ -516,7 +516,14 @@ fun SongEditorScreen(
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        editorFocus.requestFocus()
+                        keyboard?.show()
+                    },
             ) {
                 val minAreaWidth = (maxWidth - 24.dp).coerceAtLeast(240.dp)
                 val minAreaHeight = (maxHeight - 28.dp).coerceAtLeast(240.dp)
@@ -525,31 +532,6 @@ fun SongEditorScreen(
                         .fillMaxSize()
                         .verticalScroll(vScroll)
                         .horizontalScroll(hScroll)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            editorFocus.requestFocus()
-                            keyboard?.show()
-                            if (content.isNotEmpty()) {
-                                selectionStart = content.length
-                                selectionEnd = content.length
-                            }
-                            scope.launch {
-                                textLayout?.getCursorRect(selectionEnd.coerceIn(0, content.length))?.let { rect ->
-                                    val topMarginPx = with(density) { 72.dp.toPx() }
-                                    val bottomMarginPx = with(density) { 96.dp.toPx() }
-                                    bringIntoView.bringIntoView(
-                                        Rect(
-                                            rect.left,
-                                            (rect.top - topMarginPx).coerceAtLeast(0f),
-                                            rect.right + with(density) { 24.dp.toPx() },
-                                            rect.bottom + bottomMarginPx,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
                         .padding(horizontal = 12.dp, vertical = 14.dp),
                 ) {
                     Box(
@@ -561,26 +543,18 @@ fun SongEditorScreen(
                             onValueChange = { updated ->
                                 selectionStart = updated.selection.start
                                 selectionEnd = updated.selection.end
-                                chordTriggerVisible = Chords.isChordLine(
-                                    run {
-                                        val s = updated.selection.start.coerceIn(0, updated.text.length)
-                                        val st = updated.text.lastIndexOf('\n', (s - 1).coerceAtLeast(0))
-                                            .let { if (it < 0 || s == 0) 0 else it + 1 }
-                                        val en = updated.text.indexOf('\n', s).let { if (it < 0) updated.text.length else it }
-                                        updated.text.substring(st, en)
-                                    },
-                                )
                                 if (updated.text != content) {
                                     applyContentChange(updated.text)
                                 }
                             },
                             onTextLayout = { textLayout = it },
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 220.dp, minHeight = minAreaHeight)
+                                .heightIn(min = minAreaHeight)
                                 .onGloballyPositioned { coords ->
                                     val pos = coords.positionInParent()
                                     fieldOffsetInViewport = pos.x to pos.y
                                 }
+                                .onFocusChanged { editorFocused = it.isFocused }
                                 .focusRequester(editorFocus)
                                 .bringIntoViewRequester(bringIntoView),
                             textStyle = TextStyle(
@@ -609,7 +583,7 @@ fun SongEditorScreen(
                 }
 
                 val cursorRect = textLayout?.getCursorRect(selectionStart.coerceIn(0, content.length))
-                if (onChordLine && chordTriggerVisible && cursorRect != null) {
+                if (editorFocused && onChordLine && cursorRect != null) {
                     val padPx = with(density) { 14.dp.toPx() }
                     val cursorScreenY = (fieldOffsetInViewport.second + padPx + cursorRect.top - vScroll.value).toInt()
                     val cursorScreenX = (fieldOffsetInViewport.first + with(density) { 12.dp.toPx() } + cursorRect.left - hScroll.value).toInt()
