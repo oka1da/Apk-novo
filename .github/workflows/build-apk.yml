@@ -35,7 +35,7 @@ jobs:
       - name: Configure Firebase Authentication
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.SONGSUITE_GOOGLE_SERVICES_JSON }}
-          SONGSUITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.SONGSUITE_GOOGLE_WEB_CLIENT_ID || '500095451824-cafsu46rtb0u5h58vbkb5se0nonk40uh.apps.googleusercontent.com' }}
+          SONGSUITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.SONGSUITE_GOOGLE_WEB_CLIENT_ID || '691487799549-ica8991ssrd3vi1tpsl20hs999k4o7lu.apps.googleusercontent.com' }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.CIFRAMASTER_DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
