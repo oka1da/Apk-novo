@@ -10,7 +10,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      SONGSUITE_DEBUG_KEYSTORE: ${{ runner.temp }}/songsuite-debug.keystore
+      SONGSUITE_DEBUG_KEYSTORE: ${{ github.workspace }}/.songsuite-debug.keystore
     steps:
       - uses: actions/checkout@v4
 
