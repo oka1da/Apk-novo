@@ -135,6 +135,11 @@ private fun highlightChords(content: String, lyricColor: Color): AnnotatedString
     }
 }
 
+private enum class ReaderVersion(val label: String, val subtitle: String) {
+    Principal("Principal", "Versão completa original"),
+    Simplificada("Simplificada", "Acordes facilitados"),
+}
+
 private enum class ReaderInstrument(
     val label: String,
     val subtitle: String,
@@ -156,6 +161,23 @@ private val NOTE_TO_SEMITONE = mapOf(
 
 private val ROOT_REGEX = Regex("""^[A-G][#b]?""")
 private val TOKEN_REGEX_READER = Regex("""\S+""")
+
+private fun simplifyContent(content: String): String =
+    content.split('\n').joinToString("\n") { line ->
+        if (!Chords.isChordLine(line)) {
+            line
+        } else {
+            val out = StringBuilder()
+            for (m in TOKEN_REGEX_READER.findAll(line)) {
+                var pad = m.range.first - out.length
+                if (pad < 1 && out.isNotEmpty()) pad = 1
+                repeat(pad.coerceAtLeast(0)) { out.append(' ') }
+                val token = m.value
+                out.append(if (Chords.isChord(token)) Chords.simplify(token.substringBefore("/")) else token)
+            }
+            out.toString()
+        }
+    }
 
 private fun adaptChordForInstrument(token: String, instrument: ReaderInstrument): String {
     if (!Chords.isChord(token)) return token
@@ -641,14 +663,19 @@ fun ReaderScreen(
         playing = false
     }
 
+    var selectedVersion by rememberSaveable { mutableStateOf(ReaderVersion.Principal) }
+    var versionMenuOpen by remember { mutableStateOf(false) }
     var selectedInstrument by rememberSaveable { mutableStateOf(ReaderInstrument.Violao) }
     var instrumentMenuOpen by remember { mutableStateOf(false) }
 
     val transposedContent = remember(song.content, semitones, song.key) {
         Chords.transpose(song.content, semitones, song.key)
     }
-    val adaptedContent = remember(transposedContent, selectedInstrument) {
-        adaptContentForInstrument(transposedContent, selectedInstrument)
+    val versionedContent = remember(transposedContent, selectedVersion) {
+        if (selectedVersion == ReaderVersion.Simplificada) simplifyContent(transposedContent) else transposedContent
+    }
+    val adaptedContent = remember(versionedContent, selectedInstrument) {
+        adaptContentForInstrument(versionedContent, selectedInstrument)
     }
     val chords = remember(adaptedContent) { Chords.extractChords(adaptedContent) }
     val sections = remember(adaptedContent) { splitSections(adaptedContent) }
@@ -744,8 +771,75 @@ fun ReaderScreen(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 8.dp),
             ) {
+                Box {
+                    Surface(
+                        onClick = { versionMenuOpen = true },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selectedVersion == ReaderVersion.Simplificada) {
+                            HIGHLIGHT_ORANGE.copy(alpha = 0.16f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                selectedVersion.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selectedVersion == ReaderVersion.Simplificada) {
+                                    HIGHLIGHT_ORANGE
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            Icon(
+                                AppIcons.ChevronDown,
+                                contentDescription = "Alternar versão da cifra",
+                                tint = if (selectedVersion == ReaderVersion.Simplificada) {
+                                    HIGHLIGHT_ORANGE
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = versionMenuOpen,
+                        onDismissRequest = { versionMenuOpen = false },
+                    ) {
+                        ReaderVersion.entries.forEach { ver ->
+                            val isSelected = ver == selectedVersion
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            ver.label,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            ver.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    selectedVersion = ver
+                                    versionMenuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
                 Box {
                     Surface(
                         onClick = { instrumentMenuOpen = true },
