@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -115,7 +116,8 @@ fun HomeScreen(
     var query by rememberSaveable { mutableStateOf("") }
     // Cada aba guarda a própria pesquisa
     var tabQueries by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
-    var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var selectedGroupPill by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedGroupName by rememberSaveable { mutableStateOf<String?>(null) }
     val pager = rememberPagerState { 1 + pillNames.size + library.customTabs.size }
     val pills = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -134,9 +136,10 @@ fun HomeScreen(
         query = ""
         onSearchingChange(false)
     }
-    BackHandler(enabled = (searching || tabQuery.isNotEmpty() || pager.currentPage != 0) && !drawerOpen) {
+    BackHandler(enabled = (searching || selectedGroupName != null || tabQuery.isNotEmpty() || pager.currentPage != 0) && !drawerOpen) {
         when {
             searching -> closeSearch()
+            selectedGroupName != null -> { selectedGroupName = null; selectedGroupPill = null }
             tabQuery.isNotEmpty() -> {
                 tabQueries = tabQueries - tabKey
                 focus.clearFocus()
@@ -146,13 +149,22 @@ fun HomeScreen(
     }
     LaunchedEffect(homeRequest) {
         if (lastHomeRequest != homeRequest) {
+            selectedGroupName = null
+            selectedGroupPill = null
+            tabQueries = emptyMap()
+            query = ""
             onSearchingChange(false)
-            pager.animateScrollToPage(0)
+            pager.scrollToPage(0)
+            pills.scrollToItem(0)
             lastHomeRequest = homeRequest
         }
     }
     LaunchedEffect(pager.targetPage) {
         focus.clearFocus()
+        if (selectedGroupPill != pillNames.getOrNull(pager.targetPage - 1)) {
+            selectedGroupName = null
+            selectedGroupPill = null
+        }
         if (pager.targetPage > 0) pills.animateScrollToItem((pager.targetPage - 2).coerceAtLeast(0))
     }
     LaunchedEffect(focusTabId, tabs) {
@@ -288,7 +300,7 @@ fun HomeScreen(
                         val page = outerPage - 1
                         val term = searchable(tabQueries[pillNames.getOrNull(page) ?: "custom:${tabs.getOrNull(page - pillNames.size)?.id}"].orEmpty().trim())
                         fun matches(song: Song) = term in searchable("${song.title} ${song.artist}")
-                        Page {
+                        Page(contentKey = "${pillNames.getOrNull(page)}:${selectedGroupName.takeIf { selectedGroupPill == pillNames.getOrNull(page) }}") {
                             val playlists =
                                 if (pillNames.getOrNull(page) == "Setlists") library.playlists.filter { term in searchable(it.name) } else library.playlists
                             val noMatch = "Nada encontrado."
@@ -319,7 +331,13 @@ fun HomeScreen(
                                         onOpenSong,
                                     )
                                 }
-                                "Estilo", "Afinação", "Tom", "Artista" -> groups(pillNames[page], sorted, term, expanded, { expanded = it }, onOpenSong)
+                                "Estilo", "Afinação", "Tom", "Artista" -> groups(
+                                    pillNames[page], sorted, term,
+                                    selectedGroupName.takeIf { selectedGroupPill == pillNames[page] },
+                                    onSelect = { name -> selectedGroupPill = pillNames[page]; selectedGroupName = name },
+                                    onBack = { selectedGroupPill = null; selectedGroupName = null },
+                                    onOpen = onOpenSong,
+                                )
                                 else -> {
                                     val pill = tabs.getOrNull(page - pillNames.size) ?: return@Page
                                     val songs = library.songsByIds(pill.songIds)
@@ -412,8 +430,9 @@ private fun LazyListScope.groups(
     pill: String,
     songs: List<Song>,
     term: String,
-    expanded: List<String>,
-    onExpand: (List<String>) -> Unit,
+    selectedGroup: String?,
+    onSelect: (String) -> Unit,
+    onBack: () -> Unit,
     onOpen: (Song) -> Unit,
 ) {
     val groups = songs
@@ -421,26 +440,40 @@ private fun LazyListScope.groups(
         .groupBy { groupLabel(pill, it) }
         .toSortedMap(compareBy<String> { searchable(it) }.thenBy { it })
 
+    if (selectedGroup != null) {
+        val members = groups[selectedGroup].orEmpty()
+        item(key = "group-detail:$pill:$selectedGroup") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Voltar aos grupos de $pill") }
+                    Text(pill, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Text(selectedGroup, modifier = Modifier.padding(start = 48.dp),
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(songCount(members.size), modifier = Modifier.padding(start = 48.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        songRows(members, if (term.isEmpty()) "Nenhuma música neste grupo." else "Nada encontrado.", onOpen)
+        return
+    }
     header(pill, groups.size)
     if (groups.isEmpty()) empty(if (term.isEmpty()) "Nenhuma música ainda." else "Nada encontrado.")
     groups.forEach { (name, members) ->
         val id = "$pill:$name"
-        // Durante a pesquisa os grupos abrem para mostrar o que foi encontrado
-        val open = term.isNotEmpty() || id in expanded
         item(key = id) {
             Card(
-                onClick = { onExpand(if (open) expanded - id else expanded + id) },
+                onClick = { onSelect(name) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 ListItem(
                     headlineContent = { Text(name, fontWeight = FontWeight.SemiBold) },
                     supportingContent = { Text(songCount(members.size)) },
-                    trailingContent = { Text(if (open) "▲" else "▼") },
+                    trailingContent = { Icon(AppIcons.Chevron, contentDescription = null) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }
         }
-        if (open) songRows(members, "", onOpen)
     }
 }
 
@@ -457,8 +490,10 @@ private fun SongCard(song: Song, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Page(content: LazyListScope.() -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 104.dp), content = content) // espaço do dock
+private fun Page(contentKey: Any = Unit, content: LazyListScope.() -> Unit) {
+    key(contentKey) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 104.dp), content = content) // espaço do dock
+    }
 }
 
 private fun LazyListScope.header(title: String, count: Int, action: String? = null, onAction: () -> Unit = {}) {
