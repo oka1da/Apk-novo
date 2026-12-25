@@ -31,6 +31,26 @@ private val Colors = darkColorScheme(
     surfaceContainerHighest = Surface,
 )
 
+private val GraphiteColors = darkColorScheme(
+    primary = Color.White,
+    onPrimary = Color(0xFF121212),
+    secondaryContainer = Color(0xFF262626),
+    onSecondaryContainer = Color(0xFFF5F5F5),
+    background = Color(0xFF141414),
+    onBackground = Color(0xFFF5F5F5),
+    surface = Color(0xFF141414),
+    onSurface = Color(0xFFF5F5F5),
+    surfaceVariant = Color(0xFF262626),
+    onSurfaceVariant = Color(0xFFA3A3A8),
+    surfaceContainerLowest = Color(0xFF101010),
+    surfaceContainerLow = Color(0xFF1A1A1A),
+    surfaceContainer = Color(0xFF1E1E1E),
+    surfaceContainerHigh = Color(0xFF262626),
+    surfaceContainerHighest = Color(0xFF303030),
+    outline = Color(0xFF424248),
+    outlineVariant = Color(0xFF323236),
+)
+
 private val LightColors = lightColorScheme(
     primary = Color(0xFF111111),
     onPrimary = Color.White,
@@ -64,9 +84,14 @@ private val AppTypography = Typography(
 
 @Composable
 fun CifraMasterTheme(theme: String = "dark", content: @Composable () -> Unit) {
-    val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
+    val scheme = when (theme) {
+        "graphite" -> GraphiteColors
+        "light" -> LightColors
+        "dark" -> Colors
+        else -> if (isSystemInDarkTheme()) Colors else LightColors
+    }
     MaterialTheme(
-        colorScheme = if (dark) Colors else LightColors,
+        colorScheme = scheme,
         typography = AppTypography,
         content = content,
     )

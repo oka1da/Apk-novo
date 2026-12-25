@@ -15,7 +15,7 @@ data class UserSettings(
     val pillSorts: Map<String, String> = emptyMap(),
 ) {
     fun normalized() = copy(
-        theme = theme.takeIf { it in listOf("dark", "light", "system") } ?: "dark",
+        theme = theme.takeIf { it in listOf("dark", "light", "system", "graphite") } ?: "dark",
         pillOrder = (pillOrder.filter { it in DEFAULT_PILLS } + DEFAULT_PILLS).distinct(),
         readerFontSize = readerFontSize.coerceIn(10, 30),
         readerSpeed = readerSpeed.coerceIn(1, 10),
