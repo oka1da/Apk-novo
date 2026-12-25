@@ -202,6 +202,7 @@ fun SongEditorScreen(
     }
 
     var selectedChord by remember { mutableStateOf<ChordSelection?>(null) }
+    var selectedBarAnchorX by remember { mutableStateOf<Int?>(null) }
     var chordTarget by remember { mutableStateOf<ChordTarget?>(null) }
     var chordBalloonOpen by remember { mutableStateOf(false) }
     var replacingChord by remember { mutableStateOf<ChordSelection?>(null) }
@@ -233,6 +234,7 @@ fun SongEditorScreen(
 
     fun dismissChordOverlays() {
         selectedChord = null
+        selectedBarAnchorX = null
         chordTarget = null
         chordBalloonOpen = false
         replacingChord = null
@@ -768,6 +770,16 @@ fun SongEditorScreen(
                                         keyboard?.hide()
                                         focusedTextLineIndex = null
                                         selectedChord = chord
+                                        val layout = lineLayouts[index]
+                                        val layoutLen = layout?.layoutInput?.text?.length ?: 0
+                                        val centerPx = if (layout != null && chord.colStart in 0 until layoutLen) {
+                                            val left = layout.getBoundingBox(chord.colStart).left
+                                            val right = layout.getBoundingBox((chord.colEnd - 1).coerceIn(chord.colStart, layoutLen - 1)).right
+                                            (left + right) / 2f
+                                        } else {
+                                            ((chord.colStart + chord.colEnd) / 2f) * spaceWidthPx
+                                        }
+                                        selectedBarAnchorX = (hPadPx + centerPx).toInt()
                                         chordTarget = null
                                         chordBalloonOpen = false
                                         replacingChord = null
@@ -908,8 +920,8 @@ fun SongEditorScreen(
                     }
 
                     val anchorScreenX = when {
-                        replacingChord != null -> (hPadPx + chordCenterPx(replacingChord!!.colStart, replacingChord!!.colEnd)).toInt()
-                        activeSel != null -> (hPadPx + chordCenterPx(activeSel.colStart, activeSel.colEnd)).toInt()
+                        replacingChord != null -> selectedBarAnchorX ?: (hPadPx + chordCenterPx(replacingChord!!.colStart, replacingChord!!.colEnd)).toInt()
+                        activeSel != null -> selectedBarAnchorX ?: (hPadPx + chordCenterPx(activeSel.colStart, activeSel.colEnd)).toInt()
                         activeTarget != null -> (hPadPx + targetCenterPx(activeTarget)).toInt()
                         else -> hPadPx.toInt()
                     }
@@ -1350,25 +1362,10 @@ private fun ChordAreaRow(
     val currentLayout by rememberUpdatedState(localLayout)
     val hitMarginPx = with(LocalDensity.current) { 10.dp.toPx() }
 
-    val annotated = remember(lineText, selectedChord) {
+    val annotated = remember(lineText) {
         buildAnnotatedString {
             withStyle(SpanStyle(color = HIGHLIGHT_ORANGE, fontWeight = FontWeight.Bold)) {
                 append(lineText)
-            }
-            if (selectedChord != null) {
-                val s = selectedChord.colStart.coerceIn(0, lineText.length)
-                val e = selectedChord.colEnd.coerceIn(s, lineText.length)
-                if (e > s) {
-                    addStyle(
-                        SpanStyle(
-                            background = HIGHLIGHT_ORANGE.copy(alpha = 0.28f),
-                            color = HIGHLIGHT_ORANGE,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        s,
-                        e,
-                    )
-                }
             }
         }
     }
@@ -1381,6 +1378,44 @@ private fun ChordAreaRow(
                 onPositioned(coords.positionInParent().y, coords.size.height.toFloat())
             }
             .drawBehind {
+                if (selectedChord != null) {
+                    val s = selectedChord.colStart.coerceIn(0, lineText.length)
+                    val e = selectedChord.colEnd.coerceIn(s, lineText.length)
+                    if (e > s) {
+                        val layout = localLayout
+                        val layoutLen = layout?.layoutInput?.text?.length ?: 0
+                        val rawLeft = if (layout != null && s < layoutLen) {
+                            layout.getBoundingBox(s).left
+                        } else {
+                            s * spaceWidthPx
+                        }
+                        val rawRight = if (layout != null && (e - 1) < layoutLen) {
+                            layout.getBoundingBox(e - 1).right
+                        } else {
+                            e * spaceWidthPx
+                        }
+                        val padH = 5.dp.toPx()
+                        val padV = 1.dp.toPx()
+                        val left = (rawLeft - padH).coerceAtLeast(0f)
+                        val right = (rawRight + padH).coerceAtMost(size.width)
+                        val rectSize = Size((right - left).coerceAtLeast(16.dp.toPx()), (size.height - padV * 2).coerceAtLeast(4f))
+                        val rectTopLeft = Offset(left, padV)
+                        val radius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
+                        drawRoundRect(
+                            color = HIGHLIGHT_ORANGE.copy(alpha = 0.18f),
+                            topLeft = rectTopLeft,
+                            size = rectSize,
+                            cornerRadius = radius,
+                        )
+                        drawRoundRect(
+                            color = HIGHLIGHT_ORANGE.copy(alpha = 0.72f),
+                            topLeft = rectTopLeft,
+                            size = rectSize,
+                            cornerRadius = radius,
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                }
                 if (activeTarget != null) {
                     val boxW = 30.dp.toPx()
                     val clampedX = activeTarget.tapX.coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
