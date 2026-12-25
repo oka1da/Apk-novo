@@ -1093,7 +1093,7 @@ fun ReaderScreen(
         playing = false
     }
 
-    var selectedVersion by rememberSaveable { mutableStateOf(ReaderVersion.Principal) }
+    var selectedVersion by rememberSaveable(song.id) { mutableStateOf(ReaderVersion.Principal) }
     var versionMenuOpen by remember { mutableStateOf(false) }
     var selectedInstrument by rememberSaveable { mutableStateOf(ReaderInstrument.Violao) }
     var instrumentMenuOpen by remember { mutableStateOf(false) }
@@ -1123,8 +1123,13 @@ fun ReaderScreen(
     val transposedContent = remember(song.content, effectiveSemitones, song.key) {
         Chords.transpose(song.content, effectiveSemitones, song.key)
     }
-    val versionedContent = remember(transposedContent, selectedVersion) {
-        if (selectedVersion == ReaderVersion.Simplificada) simplifyContent(transposedContent) else transposedContent
+    val simplifiedPreview = remember(transposedContent) { simplifyContent(transposedContent) }
+    val isAlreadySimplified = remember(transposedContent, simplifiedPreview) {
+        simplifiedPreview == transposedContent
+    }
+    val effectiveVersion = if (isAlreadySimplified) ReaderVersion.Simplificada else selectedVersion
+    val versionedContent = remember(transposedContent, simplifiedPreview, effectiveVersion) {
+        if (effectiveVersion == ReaderVersion.Simplificada) simplifiedPreview else transposedContent
     }
     val adaptedContent = remember(versionedContent, selectedInstrument) {
         adaptContentForInstrument(versionedContent, selectedInstrument)
@@ -1234,11 +1239,7 @@ fun ReaderScreen(
                     Surface(
                         onClick = { versionMenuOpen = true },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (selectedVersion == ReaderVersion.Simplificada) {
-                            HIGHLIGHT_ORANGE.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(
                             Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1246,23 +1247,15 @@ fun ReaderScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                selectedVersion.label,
+                                effectiveVersion.label,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (selectedVersion == ReaderVersion.Simplificada) {
-                                    HIGHLIGHT_ORANGE
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Icon(
                                 AppIcons.ChevronDown,
                                 contentDescription = "Alternar versão da cifra",
-                                tint = if (selectedVersion == ReaderVersion.Simplificada) {
-                                    HIGHLIGHT_ORANGE
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -1272,19 +1265,33 @@ fun ReaderScreen(
                         onDismissRequest = { versionMenuOpen = false },
                     ) {
                         ReaderVersion.entries.forEach { ver ->
-                            val isSelected = ver == selectedVersion
+                            val isSelected = ver == effectiveVersion
+                            val itemEnabled = !(isAlreadySimplified && ver == ReaderVersion.Simplificada) &&
+                                !(isAlreadySimplified && ver == ReaderVersion.Principal)
+                            val subText = if (isAlreadySimplified && ver == ReaderVersion.Simplificada) {
+                                "Esta cifra já está simplificada"
+                            } else {
+                                ver.subtitle
+                            }
                             DropdownMenuItem(
+                                enabled = itemEnabled,
                                 text = {
                                     Column {
                                         Text(
                                             ver.label,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                            color = when {
+                                                !itemEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                                isSelected -> HIGHLIGHT_ORANGE
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            },
                                         )
                                         Text(
-                                            ver.subtitle,
+                                            subText,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                                alpha = if (itemEnabled) 1f else 0.45f,
+                                            ),
                                         )
                                     }
                                 },
@@ -1440,7 +1447,7 @@ fun ReaderScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 1.2.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = READER_KEY_BLUE,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
