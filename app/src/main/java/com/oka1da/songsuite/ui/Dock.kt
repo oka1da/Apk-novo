@@ -1,5 +1,6 @@
 package com.oka1da.songsuite.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -118,8 +119,9 @@ fun FloatingDock(selected: DockTab, onSelect: (DockTab) -> Unit, modifier: Modif
     Surface(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp).widthIn(max = 480.dp).fillMaxWidth(),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shadowElevation = 12.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        shadowElevation = 14.dp,
     ) {
         Row(Modifier.padding(6.dp).selectableGroup()) {
             DockTab.entries.forEach { tab ->

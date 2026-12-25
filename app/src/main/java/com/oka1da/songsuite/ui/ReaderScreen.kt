@@ -1136,7 +1136,8 @@ fun ReaderScreen(
                     if (section.label != null) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Box(Modifier.fillMaxWidth()) {
@@ -1158,7 +1159,7 @@ fun ReaderScreen(
                                         Modifier
                                             .width(28.dp)
                                             .fillMaxHeight()
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                            .background(MaterialTheme.colorScheme.surfaceContainer),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
@@ -1196,6 +1197,22 @@ fun ReaderScreen(
             }
             Spacer(Modifier.height(104.dp))
         }
+
+            // Degradê inferior suave atrás da dock para a letra sumir gradualmente
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.45f to bgColor.copy(alpha = 0.85f),
+                            1f to bgColor,
+                        ),
+                    )
+                    .navigationBarsPadding()
+                    .height(104.dp),
+            )
 
             // Dock flutuante inferior (mesmo formato e tamanho da tela inicial) + pop-ups comerciais
             Column(
@@ -1336,8 +1353,9 @@ fun ReaderScreen(
                         .widthIn(max = 480.dp)
                         .fillMaxWidth(),
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shadowElevation = 12.dp,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    shadowElevation = 14.dp,
                 ) {
                     Row(Modifier.padding(6.dp)) {
                         @Composable
