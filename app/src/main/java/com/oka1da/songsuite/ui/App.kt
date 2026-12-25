@@ -273,29 +273,33 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     }
                 }
 
-                        targetKey.startsWith("reader:") && song != null -> {
-                    key(song.id, queueIndex) {
-                        val next = queue.getOrNull(queueIndex + 1)
-                        ReaderScreen(
-                            song = song,
-                            favorite = song.id in library.favorites,
-                            next = next,
-                            onNext = { next?.let { open(it, queueId, queueIndex + 1) } },
-                            onToggleFavorite = { viewModel.update { it.toggleFavorite(song.id) } },
-                            onEdit = { editSongId = song.id },
-                            onBack = ::goBack,
-                            fontSize = library.settings.readerFontSize,
-                            speed = library.settings.readerSpeed,
-                            onFontSize = { value -> viewModel.update { it.copy(settings = it.settings.copy(readerFontSize = value)) } },
-                            onSpeed = { value -> viewModel.update { it.copy(settings = it.settings.copy(readerSpeed = value)) } },
-                            onTranspose = { value -> viewModel.update { current ->
-                                current.copy(songs = current.songs.map {
-                                    if (it.id == song.id) Song(org.json.JSONObject(it.json.toString()).put("readerTranspose", value)) else it
-                                })
-                            } },
-                        )
-                    }
-                }
+                        targetKey.startsWith("reader:") -> {
+                            val parts = targetKey.removePrefix("reader:").split(":")
+                            val targetSong = library.song(parts.firstOrNull())
+                            if (targetSong != null) {
+                                key(targetSong.id, parts.getOrNull(1)) {
+                                    val next = queue.getOrNull(queueIndex + 1)
+                                    ReaderScreen(
+                                        song = targetSong,
+                                        favorite = targetSong.id in library.favorites,
+                                        next = next,
+                                        onNext = { next?.let { open(it, queueId, queueIndex + 1) } },
+                                        onToggleFavorite = { viewModel.update { it.toggleFavorite(targetSong.id) } },
+                                        onEdit = { editSongId = targetSong.id },
+                                        onBack = ::goBack,
+                                        fontSize = library.settings.readerFontSize,
+                                        speed = library.settings.readerSpeed,
+                                        onFontSize = { value -> viewModel.update { it.copy(settings = it.settings.copy(readerFontSize = value)) } },
+                                        onSpeed = { value -> viewModel.update { it.copy(settings = it.settings.copy(readerSpeed = value)) } },
+                                        onTranspose = { value -> viewModel.update { current ->
+                                            current.copy(songs = current.songs.map {
+                                                if (it.id == targetSong.id) Song(org.json.JSONObject(it.json.toString()).put("readerTranspose", value)) else it
+                                            })
+                                        } },
+                                    )
+                                }
+                            }
+                        }
 
                         targetKey.startsWith("pickTab:") && pickingTab != null -> {
                     val id = pickingTab.id
@@ -331,17 +335,20 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                     }
                 }
 
-                        targetKey.startsWith("playlist:") && openPlaylist != null -> {
-                    PlaylistScreen(
-                        name = openPlaylist.name,
-                        songs = library.songsOf(openPlaylist),
-                        onOpen = { index, item -> open(item, openPlaylist.id, index) },
-                        onEdit = { editPlaylistId = openPlaylist.id },
-                        onBack = ::goBack,
-                    )
-                }
+                        targetKey.startsWith("playlist:") -> {
+                            val targetPlaylist = library.playlists.firstOrNull { it.id == targetKey.removePrefix("playlist:") }
+                            if (targetPlaylist != null) {
+                                PlaylistScreen(
+                                    name = targetPlaylist.name,
+                                    songs = library.songsOf(targetPlaylist),
+                                    onOpen = { index, item -> open(item, targetPlaylist.id, index) },
+                                    onEdit = { editPlaylistId = targetPlaylist.id },
+                                    onBack = ::goBack,
+                                )
+                            }
+                        }
 
-                else -> {
+                        targetKey == "home" -> {
                     if (dockTab == DockTab.Home) {
                         screens.SaveableStateProvider("home") {
                             HomeScreen(
