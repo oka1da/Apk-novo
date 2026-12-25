@@ -759,18 +759,13 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null, large
         map
     }
 
-    val baseWidth = when {
-        stringCount == 6 && startFret > 1 -> 68.dp
-        stringCount == 6 -> 62.dp
-        startFret > 1 -> 58.dp
-        else -> 52.dp
-    }
+    val baseWidth = if (stringCount == 6) 68.dp else 58.dp
     Canvas(Modifier.size(width = baseWidth * scale, height = 66.dp * scale)) {
         val topPad = 12.dp.toPx() * scale
         val bottomPad = 5.dp.toPx() * scale
         val barH = 8.2.dp.toPx() * scale
-        val leftPad = (if (startFret > 1) 19.dp.toPx() else 7.dp.toPx()) * scale
-        val rightPad = 7.dp.toPx() * scale
+        val leftPad = 17.dp.toPx() * scale
+        val rightPad = 9.dp.toPx() * scale
         val gridW = size.width - leftPad - rightPad
         val gridH = size.height - topPad - bottomPad
         val colStep = gridW / (stringCount - 1).coerceAtLeast(1).toFloat()
