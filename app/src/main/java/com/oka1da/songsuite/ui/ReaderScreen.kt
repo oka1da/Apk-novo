@@ -1180,7 +1180,6 @@ private fun ChordDiagramsStrip(
 private fun PreviewAudioCard(
     coverUrl: String,
     previewUrl: String,
-    canExpand: Boolean,
 ) {
     val context = LocalContext.current
     var playing by remember { mutableStateOf(false) }
@@ -1268,7 +1267,7 @@ private fun PreviewAudioCard(
         player.value = mp
     }
 
-    val expanded = (playing || loading) && canExpand
+    val expanded = playing || loading
     val cardHeight = 46.dp
     val collapsedWidth = 76.dp
     val animatedWidth by animateDpAsState(
@@ -1648,11 +1647,9 @@ fun ReaderScreen(
                         )
                     }
                 }
-                val canExpandPreview = song.title.length <= 18 && song.artist.length <= 20
                 PreviewAudioCard(
                     coverUrl = song.coverUrl.ifBlank { song.artistImageUrl },
                     previewUrl = song.previewUrl,
-                    canExpand = canExpandPreview,
                 )
             }
 
