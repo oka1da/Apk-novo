@@ -599,17 +599,13 @@ fun SongEditorScreen(
                             IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) {
                                 Icon(AppIcons.Redo, contentDescription = "Refazer", modifier = Modifier.size(20.dp))
                             }
-                            val keyActive = activeFooterPopup == FooterPopup.Key || transposeOffset % 12 != 0
                             Surface(
                                 onClick = {
                                     activeFooterPopup = if (activeFooterPopup == FooterPopup.Key) null else FooterPopup.Key
                                 },
-                                shape = CircleShape,
-                                color = if (keyActive) {
-                                    HIGHLIGHT_ORANGE.copy(alpha = 0.16f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             ) {
                                 Row(
                                     Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -629,17 +625,13 @@ fun SongEditorScreen(
                                     )
                                 }
                             }
-                            val capoActive = activeFooterPopup == FooterPopup.Capo || capo > 0
                             Surface(
                                 onClick = {
                                     activeFooterPopup = if (activeFooterPopup == FooterPopup.Capo) null else FooterPopup.Capo
                                 },
-                                shape = CircleShape,
-                                color = if (capoActive) {
-                                    HIGHLIGHT_ORANGE.copy(alpha = 0.16f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             ) {
                                 Row(
                                     Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -649,7 +641,7 @@ fun SongEditorScreen(
                                     Text(
                                         "Capo",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (capo > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (capo > 0) {
                                         Text(
