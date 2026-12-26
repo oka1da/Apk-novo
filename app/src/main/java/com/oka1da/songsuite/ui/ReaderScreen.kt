@@ -2852,7 +2852,7 @@ fun ReaderScreen(
                             TextButton(onClick = { showAllLists = !showAllLists }) {
                                 Text(
                                     if (showAllLists) "Ver menos" else "Ver todos",
-                                    color = HIGHLIGHT_ORANGE,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
