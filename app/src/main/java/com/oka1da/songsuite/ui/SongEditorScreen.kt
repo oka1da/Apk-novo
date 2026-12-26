@@ -905,7 +905,8 @@ fun SongEditorScreen(
 
                     fun targetCenterPx(target: ChordTarget): Float {
                         val boxW = with(density) { 20.dp.toPx() }
-                        val x = target.tapX.coerceIn(0f, (usableWidthPx - boxW).coerceAtLeast(0f))
+                        val padH = with(density) { 3.dp.toPx() }
+                        val x = (target.tapX - padH).coerceIn(0f, (usableWidthPx - boxW).coerceAtLeast(0f))
                         return x + boxW / 2f
                     }
 
@@ -1092,8 +1093,9 @@ fun SongEditorScreen(
                     } else if (activeTarget != null) {
                         val pillSizePx = with(density) { 32.dp.roundToPx() }
                         val closeGap = with(density) { 4.dp.roundToPx() }
+                        val edgePad = with(density) { 4.dp.roundToPx() }
                         val x = (anchorScreenX - pillSizePx / 2)
-                            .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - pillSizePx - 12).coerceAtLeast(12))
+                            .coerceIn(edgePad, (maxW - pillSizePx - edgePad).coerceAtLeast(edgePad))
                         val y = if (anchorTopY - pillSizePx - closeGap >= 8) {
                             anchorTopY - pillSizePx - closeGap
                         } else {
