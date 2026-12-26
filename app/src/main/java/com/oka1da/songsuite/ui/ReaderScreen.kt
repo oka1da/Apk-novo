@@ -30,6 +30,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -259,6 +260,57 @@ private fun highlightChords(
     }
 }
 
+/** Quebra pares (linha de acordes + linha de letra) juntos no limite de colunas, mantendo cada acorde sobre a sílaba exata. */
+private fun wrapSectionLines(lines: List<String>, maxCols: Int): List<String> {
+    if (maxCols < 12) return lines
+    val out = mutableListOf<String>()
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        val next = lines.getOrNull(i + 1)
+        val isPair = Chords.isChordLine(line) && next != null && next.isNotBlank() && !Chords.isChordLine(next)
+        if (isPair) {
+            var remChord = line
+            var remLyric = next!!
+            while (remChord.length > maxCols || remLyric.length > maxCols) {
+                // Escolhe ponto de quebra em espaço da letra, evitando cortar acorde no meio
+                var split = maxCols.coerceAtMost(maxOf(remChord.length, remLyric.length))
+                if (remLyric.length > maxCols) {
+                    val spaceIdx = remLyric.lastIndexOf(' ', maxCols)
+                    if (spaceIdx > maxCols / 3) split = spaceIdx + 1
+                }
+                // Se cair no meio de um acorde na linha de acordes, recua até o espaço anterior ao acorde
+                if (split < remChord.length && remChord[split] != ' ' && (split > 0 && remChord[split - 1] != ' ')) {
+                    val chordSpace = remChord.lastIndexOf(' ', split - 1)
+                    if (chordSpace > 0) split = chordSpace + 1
+                }
+                val cPart = if (split <= remChord.length) remChord.substring(0, split).trimEnd() else remChord.trimEnd()
+                val lPart = if (split <= remLyric.length) remLyric.substring(0, split).trimEnd() else remLyric.trimEnd()
+                if (cPart.isNotEmpty()) out += cPart
+                out += lPart
+                remChord = if (split < remChord.length) remChord.substring(split) else ""
+                remLyric = if (split < remLyric.length) remLyric.substring(split) else ""
+                // Remove espaços iniciais comuns para o trecho seguinte começar alinhado à esquerda
+                val leadC = remChord.indexOfFirst { it != ' ' }.let { if (it < 0) remChord.length else it }
+                val leadL = remLyric.indexOfFirst { it != ' ' }.let { if (it < 0) remLyric.length else it }
+                val commonLead = minOf(leadC, leadL)
+                if (commonLead > 0) {
+                    if (remChord.length >= commonLead) remChord = remChord.substring(commonLead)
+                    if (remLyric.length >= commonLead) remLyric = remLyric.substring(commonLead)
+                }
+                if (remChord.isBlank() && remLyric.isBlank()) break
+            }
+            if (remChord.isNotBlank()) out += remChord.trimEnd()
+            if (remLyric.isNotBlank()) out += remLyric.trimEnd()
+            i += 2
+        } else {
+            out += line
+            i += 1
+        }
+    }
+    return out
+}
+
 @Composable
 private fun SectionBodyText(
     body: String,
@@ -268,34 +320,45 @@ private fun SectionBodyText(
     onChordClick: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bodyLines = remember(body) { body.split('\n') }
-    Column(modifier = modifier) {
-        bodyLines.forEachIndexed { idx, line ->
-            val isChord = Chords.isChordLine(line)
-            if (idx > 0 && isChord) {
-                val prev = bodyLines[idx - 1]
-                if (prev.isNotBlank() && !Chords.isChordLine(prev)) {
-                    Spacer(Modifier.height(10.dp))
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val charWidthPx = remember(fontSize) {
+        val style = TextStyle(fontFamily = ReaderMonoFont, fontSize = fontSize.sp, letterSpacing = 0.sp)
+        textMeasurer.measure("MMMMMMMMMM", style).size.width / 10f
+    }
+    BoxWithConstraints(modifier = modifier) {
+        val maxWidthPx = with(density) { maxWidth.toPx() }
+        val maxCols = (maxWidthPx / charWidthPx.coerceAtLeast(1f)).toInt().coerceAtLeast(16)
+        val rawLines = remember(body) { body.split('\n') }
+        val bodyLines = remember(rawLines, maxCols) { wrapSectionLines(rawLines, maxCols) }
+        Column(Modifier.fillMaxWidth()) {
+            bodyLines.forEachIndexed { idx, line ->
+                val isChord = Chords.isChordLine(line)
+                if (idx > 0 && isChord) {
+                    val prev = bodyLines[idx - 1]
+                    if (prev.isNotBlank() && !Chords.isChordLine(prev)) {
+                        Spacer(Modifier.height(10.dp))
+                    }
                 }
+                val nextLine = bodyLines.getOrNull(idx + 1)
+                val isStandaloneChordLine = isChord && (nextLine == null || nextLine.isBlank() || Chords.isChordLine(nextLine))
+                val displayLine = if (isStandaloneChordLine) {
+                    line.replace(Regex("""(?<=\S) (?=\S)"""), "   ")
+                } else {
+                    line
+                }
+                val highlighted = remember(displayLine, lyricColor, sectionIndex, idx, onChordClick) {
+                    highlightChords(displayLine, lyricColor, "$sectionIndex:$idx", onChordClick)
+                }
+                Text(
+                    text = highlighted,
+                    modifier = Modifier.fillMaxWidth(),
+                    fontFamily = ReaderMonoFont,
+                    fontSize = fontSize.sp,
+                    letterSpacing = 0.sp,
+                    lineHeight = if (isChord) (fontSize * 1.15f).sp else (fontSize * 1.35f).sp,
+                )
             }
-            val nextLine = bodyLines.getOrNull(idx + 1)
-            val isStandaloneChordLine = isChord && (nextLine == null || nextLine.isBlank() || Chords.isChordLine(nextLine))
-            val displayLine = if (isStandaloneChordLine) {
-                line.replace(Regex("""(?<=\S) (?=\S)"""), "   ")
-            } else {
-                line
-            }
-            val highlighted = remember(displayLine, lyricColor, sectionIndex, idx, onChordClick) {
-                highlightChords(displayLine, lyricColor, "$sectionIndex:$idx", onChordClick)
-            }
-            Text(
-                text = highlighted,
-                modifier = Modifier.fillMaxWidth(),
-                fontFamily = ReaderMonoFont,
-                fontSize = fontSize.sp,
-                letterSpacing = 0.sp,
-                lineHeight = if (isChord) (fontSize * 1.15f).sp else (fontSize * 1.35f).sp,
-            )
         }
     }
 }
