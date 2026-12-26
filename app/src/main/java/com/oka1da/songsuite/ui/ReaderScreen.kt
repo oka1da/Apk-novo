@@ -1785,7 +1785,7 @@ fun ReaderScreen(
                                 selectedInstrument.icon(),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                             Text(
                                 selectedInstrument.label,
@@ -1815,7 +1815,7 @@ fun ReaderScreen(
                                         inst.icon(),
                                         contentDescription = null,
                                         tint = if (isSelected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 },
                                 text = {

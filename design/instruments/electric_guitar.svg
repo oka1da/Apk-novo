@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <title>Guitarra</title>
+  <g transform="rotate(40 16 16)">
+  <path d="M14.8 2h3.5l-.7 5h-1v9h-1.8V7h-1Z" fill="currentColor" fill-rule="evenodd"/>
+  <path d="M14.8 14l-4.5 4L6.5 27l7.6-2 5.6 4 4.2-15-6.9 4v-3ZM12.5 19.2h5v1.3h-5ZM11.5 22h5v1.3h-5Z" fill="currentColor" fill-rule="evenodd"/>
+  <path d="M18.25 23.2a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0Z" fill="currentColor" fill-rule="evenodd"/>
+  </g>
+</svg>
