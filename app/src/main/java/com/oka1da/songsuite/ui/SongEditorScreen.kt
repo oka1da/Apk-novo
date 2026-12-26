@@ -49,7 +49,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -1197,8 +1199,8 @@ fun SongEditorScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1211,22 +1213,26 @@ fun SongEditorScreen(
                         Icon(AppIcons.Close, contentDescription = "Fechar")
                     }
                 }
-                Field("Música *", title, KeyboardCapitalization.Sentences) { title = it }
-                Field("Artista *", artist, KeyboardCapitalization.Words) { artist = it }
-                Field("Estilo", style, KeyboardCapitalization.Words) { style = it }
-                Picker("Tom", key, KEYS, { it }) { key = it }
-                Picker("Afinação", tuning, TUNING_IDS, ::tuningLabel) { tuning = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                )
+                Field("Música *", title, KeyboardCapitalization.Sentences, placeholder = "Nome da música") { title = it }
+                Field("Artista *", artist, KeyboardCapitalization.Words, placeholder = "Nome do artista") { artist = it }
+                Field("Estilo", style, KeyboardCapitalization.Words, placeholder = "Ex.: Rock, Sertanejo, MPB") { style = it }
+                ChipPicker("Tom", key, KEYS, { it }) { key = it }
+                ChipPicker("Afinação", tuning, TUNING_IDS, ::tuningLabel) { tuning = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f)) {
-                        Field("BPM", bpm, type = KeyboardType.Number) { bpm = it.filter(Char::isDigit).take(3) }
+                        Field("BPM", bpm, type = KeyboardType.Number, placeholder = "120") { bpm = it.filter(Char::isDigit).take(3) }
                     }
                     Box(Modifier.weight(1f)) {
-                        Field("Duração (ex.: 3:45)", duration) { duration = it.take(8) }
+                        Field("Duração", duration, placeholder = "3:45") { duration = it.take(8) }
                     }
                 }
-                Field("Nota rápida", notes, KeyboardCapitalization.Sentences) { notes = it.take(140) }
-                Field("Link de referência", refUrl, type = KeyboardType.Uri) { refUrl = it }
-                Spacer(Modifier.height(6.dp))
+                Field("Nota rápida", notes, KeyboardCapitalization.Sentences, placeholder = "Anotação curta sobre a música") { notes = it.take(140) }
+                Field("Link de referência", refUrl, type = KeyboardType.Uri, placeholder = "https://...") { refUrl = it }
+                Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = { showDetails = false },
                     enabled = title.isNotBlank() && artist.isNotBlank(),
@@ -1242,7 +1248,6 @@ fun SongEditorScreen(
                     Text("Salvar dados", fontWeight = FontWeight.Bold)
                 }
                 if (song != null) {
-                    Spacer(Modifier.height(2.dp))
                     TextButton(
                         onClick = {
                             showDetails = false
@@ -1677,36 +1682,82 @@ private fun Field(
     value: String,
     cap: KeyboardCapitalization = KeyboardCapitalization.None,
     type: KeyboardType = KeyboardType.Text,
+    placeholder: String = "",
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = cap, keyboardType = type),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                keyboardOptions = KeyboardOptions(capitalization = cap, keyboardType = type),
+                cursorBrush = SolidColor(HIGHLIGHT_ORANGE),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                decorationBox = { inner ->
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(
+                            placeholder,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        )
+                    }
+                    inner()
+                },
+            )
+        }
+    }
 }
 
 @Composable
-private fun <T> Picker(label: String, value: T, options: List<T>, labelOf: (T) -> String, onSelect: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = labelOf(value),
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            trailingIcon = { TextButton(onClick = { open = true }) { Text("Alterar") } },
-            modifier = Modifier.fillMaxWidth(),
+private fun <T> ChipPicker(
+    label: String,
+    value: T,
+    options: List<T>,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             options.forEach { option ->
-                DropdownMenuItem(text = { Text(labelOf(option)) }, onClick = {
-                    onSelect(option)
-                    open = false
-                })
+                val selected = option == value
+                Surface(
+                    onClick = { onSelect(option) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        labelOf(option),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
             }
         }
     }
