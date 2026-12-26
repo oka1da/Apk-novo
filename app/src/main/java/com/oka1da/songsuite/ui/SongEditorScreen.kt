@@ -899,7 +899,7 @@ fun SongEditorScreen(
                     }
 
                     fun targetCenterPx(target: ChordTarget): Float {
-                        val boxW = with(density) { 28.dp.toPx() }
+                        val boxW = with(density) { 20.dp.toPx() }
                         val x = target.tapX.coerceIn(0f, (usableWidthPx - boxW).coerceAtLeast(0f))
                         return x + boxW / 2f
                     }
@@ -1085,11 +1085,15 @@ fun SongEditorScreen(
                             }
                         }
                     } else if (activeTarget != null) {
-                        var pillWidth by remember { mutableIntStateOf(with(density) { 104.dp.roundToPx() }) }
-                        var pillHeight by remember { mutableIntStateOf(with(density) { 36.dp.roundToPx() }) }
-                        val x = (anchorScreenX - pillWidth / 2)
-                            .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - pillWidth - 12).coerceAtLeast(12))
-                        val y = placeBelowOrAbove(pillHeight)
+                        val pillSizePx = with(density) { 32.dp.roundToPx() }
+                        val closeGap = with(density) { 4.dp.roundToPx() }
+                        val x = (anchorScreenX - pillSizePx / 2)
+                            .coerceIn(with(density) { 12.dp.roundToPx() }, (maxW - pillSizePx - 12).coerceAtLeast(12))
+                        val y = if (anchorTopY - pillSizePx - closeGap >= 8) {
+                            anchorTopY - pillSizePx - closeGap
+                        } else {
+                            (anchorBottomY + closeGap).coerceAtMost((maxH - pillSizePx - 8).coerceAtLeast(8))
+                        }
                         val currentActiveTarget by rememberUpdatedState(activeTarget)
                         val currentLines by rememberUpdatedState(lines)
                         val currentSpaceW by rememberUpdatedState(spaceWidthPx)
@@ -1097,16 +1101,12 @@ fun SongEditorScreen(
                         val currentUsableW by rememberUpdatedState(usableWidthPx)
                         Surface(
                             onClick = { chordBalloonOpen = true },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.2.dp, HIGHLIGHT_ORANGE.copy(alpha = 0.75f)),
-                            shadowElevation = 8.dp,
+                            shape = RoundedCornerShape(10.dp),
+                            color = HIGHLIGHT_ORANGE,
+                            shadowElevation = 6.dp,
                             modifier = Modifier
                                 .offset { IntOffset(x, y) }
-                                .onGloballyPositioned {
-                                    pillWidth = it.size.width
-                                    pillHeight = it.size.height
-                                }
+                                .size(32.dp)
                                 .pointerInput(activeTarget.lineIndex) {
                                     detectHorizontalDragGestures { change, dragAmount ->
                                         change.consume()
@@ -1132,22 +1132,12 @@ fun SongEditorScreen(
                                     }
                                 },
                         ) {
-                            Row(
-                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     AppIcons.Plus,
                                     contentDescription = "Inserir acorde",
-                                    tint = HIGHLIGHT_ORANGE,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    "Acorde",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
@@ -1417,32 +1407,24 @@ private fun ChordAreaRow(
                     }
                 }
                 if (activeTarget != null) {
-                    val boxW = 30.dp.toPx()
+                    val boxW = 20.dp.toPx()
                     val clampedX = activeTarget.tapX.coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
-                    val padV = 1.5.dp.toPx()
+                    val padV = 1.dp.toPx()
                     val rectTopLeft = Offset(clampedX, padV)
                     val rectSize = Size(boxW, (size.height - padV * 2).coerceAtLeast(4f))
-                    val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                    val radius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
                     drawRoundRect(
-                        color = HIGHLIGHT_ORANGE.copy(alpha = 0.14f),
+                        color = HIGHLIGHT_ORANGE.copy(alpha = 0.18f),
                         topLeft = rectTopLeft,
                         size = rectSize,
                         cornerRadius = radius,
                     )
                     drawRoundRect(
-                        color = HIGHLIGHT_ORANGE.copy(alpha = 0.55f),
+                        color = HIGHLIGHT_ORANGE.copy(alpha = 0.72f),
                         topLeft = rectTopLeft,
                         size = rectSize,
                         cornerRadius = radius,
                         style = Stroke(width = 1.dp.toPx()),
-                    )
-                    val barW = boxW * 0.48f
-                    val barH = 2.dp.toPx()
-                    drawRoundRect(
-                        color = HIGHLIGHT_ORANGE,
-                        topLeft = Offset(clampedX + (boxW - barW) / 2f, size.height - padV - barH - 1.dp.toPx()),
-                        size = Size(barW, barH),
-                        cornerRadius = CornerRadius(barH, barH),
                     )
                 }
             }
