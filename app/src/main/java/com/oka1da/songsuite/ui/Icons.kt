@@ -51,34 +51,34 @@ internal object AppIcons {
     val Capo = lineIcon("M5 8h14M5 12h14M8 5v14M16 5v14")
     val Verified = lineIcon("M12 3l2.1 1.5 2.6-.3 1.1 2.4 2.4 1.1-.3 2.6L21 12l-1.5 2.1.3 2.6-2.4 1.1-1.1 2.4-2.6-.3L12 21l-2.1-1.5-2.6.3-1.1-2.4-2.4-1.1.3-2.6L3 12l1.5-2.1-.3-2.6 2.4-1.1 1.1-2.4 2.6.3Z M9 12.2l2 2 4-4")
     val AcousticGuitar = icon {
-        // Violão: silhueta sólida preenchida na diagonal 45° com boca recortada (EvenOdd)
+        // Violão: silhueta sólida preenchida na diagonal 45° com corpo em 8 simétrico, braço firme, mão retangular e boca recortada
         shape(
-            "M19.8 2.6l1.6 1.6-2.4 2.4-1.2-.4-4.2 4.2c1.1 1.3 1 3.3-.2 4.5-.5.5-.7 1-.5 1.8.4 1.6-.2 3.4-1.6 4.4-1.8 1.3-4.4 1-6-.6-1.6-1.6-1.9-4.2-.6-6 1-1.4 2.8-2 4.4-1.6.8.2 1.3 0 1.8-.5 1.2-1.2 3.2-1.3 4.5-.2l4.2-4.2-.4-1.2Z" +
-                circle(9.7f, 14.3f, 1.35f),
+            "M18.6 2.2l3.2 3.2-2.8 2.8-1-1-3.4 3.4c1.3 1.4 1.2 3.4-.1 4.7-.5.5-.6 1-.4 1.7.5 1.7-.1 3.6-1.6 4.7-1.9 1.4-4.7 1.1-6.4-.6-1.7-1.7-2-4.5-.6-6.4 1.1-1.5 3-2.1 4.7-1.6.7.2 1.2.1 1.7-.4 1.3-1.3 3.3-1.4 4.7-.1l3.4-3.4-1-1Z" +
+                circle(9.5f, 14.5f, 1.4f),
         )
     }
     val ElectricGuitar = icon {
         // Guitarra elétrica estilo Explorer/pontuda na diagonal com captadores recortados
         shape(
-            "M20.4 2.4l1.2 1.2-2.2 1.8-.8-.2-4.9 4.9 2.3 1.4-4.6 8.3-1.6-1.1-5.8-2.2 7.5-4.3 1-1.3 4.9-4.9-.2-.8Z" +
-                "M9.4 13.6l1.7 1.7-.7.7-1.7-1.7Z M8.1 14.9l1.7 1.7-.7.7-1.7-1.7Z",
+            "M19.8 2.2l2 2-2.6 2-.8-.3-4.6 4.6 2.5 1.5-4.8 8.6-1.8-1.2-6-2.3 7.8-4.5 1-1.4 4.6-4.6-.3-.8Z" +
+                "M9.4 13.6l1.8 1.8-.75.75-1.8-1.8Z M8.0 15.0l1.8 1.8-.75.75-1.8-1.8Z",
         )
     }
     val Ukulele = icon {
-        // Ukulele compacto preenchido na diagonal com boca recortada e 4 tarraxas
+        // Ukulele compacto preenchido na diagonal com corpo em 8 menor, braço firme, 4 tarraxas e boca recortada
         shape(
-            "M18.6 3.8l1.6 1.6-2.2 2.2-1-.3-3.6 3.6c1 1.1.9 2.8-.2 3.9-.4.4-.5.9-.3 1.5.4 1.4-.1 2.9-1.4 3.8-1.5 1.1-3.7.9-5.1-.5-1.4-1.4-1.6-3.6-.5-5.1.9-1.3 2.4-1.8 3.8-1.4.6.2 1.1.1 1.5-.3 1.1-1.1 2.8-1.2 3.9-.2l3.6-3.6-.3-1Z" +
-                circle(10.2f, 13.8f, 1.25f),
+            "M17.4 3.4l3.2 3.2-2.4 2.4-.9-.9-2.8 2.8c1.1 1.2 1 3-.1 4.1-.4.4-.5.9-.3 1.5.4 1.4-.1 3-1.4 3.9-1.6 1.2-3.9 1-5.4-.5-1.5-1.5-1.7-3.8-.5-5.4.9-1.3 2.5-1.8 3.9-1.4.6.2 1.1.1 1.5-.3 1.1-1.1 2.9-1.2 4.1-.1l2.8-2.8-.9-.9Z" +
+                circle(10.0f, 14.0f, 1.3f),
         )
-        line("M17.2 3.4l.9.9 M18.3 2.3l.9.9 M19.7 5.9l.9.9 M20.8 4.8l.9.9", 1.1f)
+        line("M16.5 3.6l1.1 1.1 M17.9 2.2l1.1 1.1 M19.4 6.5l1.1 1.1 M20.8 5.1l1.1 1.1", 1.2f)
     }
     val Cavaquinho = icon {
-        // Cavaco preenchido na diagonal com corpo acinturado, boca recortada e tarraxas
+        // Cavaco preenchido na diagonal com corpo acinturado, braço firme, boca recortada e tarraxas
         shape(
-            "M19.2 3.2l1.6 1.6-2.3 2.3-1-.3-3.9 3.9c1.1 1.2 1 3-.2 4.2-.5.5-.6 1-.4 1.7.4 1.5-.2 3.1-1.5 4.1-1.7 1.2-4 1-5.5-.5-1.5-1.5-1.7-3.8-.5-5.5 1-1.3 2.6-1.9 4.1-1.5.7.2 1.2.1 1.7-.4 1.2-1.2 3-1.3 4.2-.2l3.9-3.9-.3-1Z" +
-                circle(9.8f, 14.2f, 1.3f),
+            "M18.2 2.8l3.0 3.0-2.5 2.5-.9-.9-3.2 3.2c1.2 1.3 1.1 3.2-.1 4.4-.5.5-.6 1-.4 1.7.4 1.6-.2 3.3-1.5 4.3-1.8 1.3-4.3 1-5.9-.6-1.6-1.6-1.9-4.1-.6-5.9 1-1.3 2.7-1.9 4.3-1.5.7.2 1.2.1 1.7-.4 1.2-1.2 3.1-1.3 4.4-.1l3.2-3.2-.9-.9Z" +
+                circle(9.7f, 14.3f, 1.35f),
         )
-        line("M18 2.8l.7.7 M20.5 5.3l.7.7", 1.1f)
+        line("M17.3 3.0l.9.9 M20.3 6.0l.9.9", 1.15f)
     }
     val Keyboard = icon {
         // Teclado preenchido comercial: moldura arredondada com teclas brancas e 2 teclas pretas grossas
@@ -111,12 +111,12 @@ internal object AppIcons {
         line("M3.5 5.4l5.2 1.1 M15.5 7.4h5 M6.2 6.2v13.8 M18 7.4v12.6 M4.4 20l1.8-3 1.8 3 M16.2 20l1.8-3 1.8 3 M9.4 18.6l-1 1.4 M14.6 18.6l1 1.4", 1.3f)
     }
     val Violin = icon {
-        // Violino preenchido na diagonal com recortes laterais, f-holes e braço fino
+        // Violino preenchido simétrico na diagonal 45° com f-holes recortados, estandarte e braço fino
         shape(
-            "M19.8 3.2l1 1-5.6 5.6c1 1.2.9 2.8-.2 3.8-.6.6-.4 1.3.2 1.8.9.9.9 2.6-.3 3.8-1.4 1.4-3.8 1.6-5.4.1l-1.8-1.8c-1.5-1.6-1.3-4 .1-5.4 1.2-1.2 2.9-1.2 3.8-.3.5.6 1.2.8 1.8.2 1-1.1 2.6-1.2 3.8-.2Z" +
-                "M9.4 13.5l1.1 1.1-.6.6-1.1-1.1Z M11.4 15.5l1.1 1.1-.6.6-1.1-1.1Z",
+            "M14.3 9.7c1.2 1.2 1.1 2.9 0 4-.6.6-.5 1.3.1 1.9 1.1 1.1 1.2 3-.1 4.3-1.5 1.5-4.1 1.7-5.7.1l-1.6-1.6c-1.6-1.6-1.4-4.2.1-5.7 1.3-1.3 3.2-1.2 4.3-.1.6.6 1.3.7 1.9.1 1.1-1.1 2.8-1.2 4 0Z" +
+                "M9.0 13.0l1.4 1.4-.65.65-1.4-1.4Z M11.2 15.2l1.4 1.4-.65.65-1.4-1.4Z",
         )
-        line("M18.6 2.8l2.6 2.6 M4.5 18.5l2.2-2.2", 1.3f)
+        line("M13.6 10.4L20.6 3.4 M18.4 3.4l2.2 2.2 M4.6 19.4l2.4-2.4", 1.45f)
     }
     val Flute = icon {
         // Flauta doce preenchida na diagonal com bocal e 4 furinhos recortados
