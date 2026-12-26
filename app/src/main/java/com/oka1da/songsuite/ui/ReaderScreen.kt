@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,6 +52,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,7 +67,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -781,6 +787,7 @@ private fun FretboardDiagram(
     instrument: ReaderInstrument = ReaderInstrument.Violao,
     dotHighlight: Color? = null,
     large: Boolean = false,
+    sizeScale: Float = 1f,
 ) {
     val stringCount = frets.size
     val positive = frets.filter { it > 0 }
@@ -792,7 +799,7 @@ private fun FretboardDiagram(
     val fingerTextColor = if (dotHighlight != null) Color.Black else MaterialTheme.colorScheme.surface
     val fretLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
-    val scale = if (large) 1.75f else 1f
+    val scale = (if (large) 1.75f else 1f) * sizeScale
 
     val openNotes = remember(instrument) {
         when (instrument) {
@@ -1005,6 +1012,7 @@ private fun ChordDiagram(
     chord: String,
     instrument: ReaderInstrument,
     voicingIndex: Int = 0,
+    sizeScale: Float = 1f,
     onClick: (() -> Unit)? = null,
 ) {
     val voicings = remember(chord, instrument) { lookupVoicings(chord, instrument) }
@@ -1012,7 +1020,7 @@ private fun ChordDiagram(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(70.dp)
+            .width(70.dp * sizeScale)
             .clip(RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 2.dp),
@@ -1021,17 +1029,74 @@ private fun ChordDiagram(
             chord,
             color = HIGHLIGHT_ORANGE,
             fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
+            fontSize = (14f * sizeScale.coerceIn(0.85f, 1.25f)).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
         when (instrument) {
             ReaderInstrument.Violao, ReaderInstrument.Guitarra, ReaderInstrument.Ukulele, ReaderInstrument.Cavaquinho -> {
-                activeFrets?.let { FretboardDiagram(it, chord = chord, instrument = instrument) }
+                activeFrets?.let { FretboardDiagram(it, chord = chord, instrument = instrument, sizeScale = sizeScale) }
             }
             ReaderInstrument.Teclado -> PianoChordDiagram(chord)
-            ReaderInstrument.Baixo -> activeFrets?.let { FretboardDiagram(it, chord = chord, instrument = instrument, dotHighlight = HIGHLIGHT_ORANGE) }
+            ReaderInstrument.Baixo -> activeFrets?.let {
+                FretboardDiagram(it, chord = chord, instrument = instrument, dotHighlight = HIGHLIGHT_ORANGE, sizeScale = sizeScale)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChordDiagramsStrip(
+    chords: List<String>,
+    instrument: ReaderInstrument,
+    selectedVoicings: Map<String, Int>,
+    twoRows: Boolean,
+    sizeScale: Float,
+    onChordClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val animatedScale by animateFloatAsState(
+        targetValue = sizeScale,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "DiagramScale",
+    )
+    Box(modifier.animateContentSize(tween(260, easing = FastOutSlowInEasing))) {
+        if (twoRows && chords.size > 1) {
+            val cols = remember(chords) { chords.chunked(2) }
+            LazyRow(
+                contentPadding = PaddingValues(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(cols, key = { col -> "${instrument.name}:col:${col.joinToString(":")}" }) { col ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        col.forEach { chord ->
+                            ChordDiagram(
+                                chord = chord,
+                                instrument = instrument,
+                                voicingIndex = selectedVoicings[chord] ?: 0,
+                                sizeScale = animatedScale,
+                                onClick = { onChordClick(chord) },
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(chords, key = { "${instrument.name}:$it" }) { chord ->
+                    ChordDiagram(
+                        chord = chord,
+                        instrument = instrument,
+                        voicingIndex = selectedVoicings[chord] ?: 0,
+                        sizeScale = animatedScale,
+                        onClick = { onChordClick(chord) },
+                    )
+                }
+            }
         }
     }
 }
@@ -1314,6 +1379,25 @@ fun ReaderScreen(
     val hideTabs = visualModes[ReaderVisualElement.Tabs]?.hidden == true
     val hideNotes = visualModes[ReaderVisualElement.Notes]?.hidden == true
     val anyVisualHidden = hideDiagrams || hideSections || hideDuration || hideIntroSolo || hideTabs || hideNotes
+
+    var diagramTwoRows by remember { mutableStateOf(visualPrefs.getBoolean("diagram_two_rows", false)) }
+    var diagramSizeScale by remember { mutableFloatStateOf(visualPrefs.getFloat("diagram_size_scale", 1f).coerceIn(0.75f, 1.35f)) }
+    var pinDiagramsOnScroll by remember { mutableStateOf(visualPrefs.getBoolean("diagram_pin_auto", false)) }
+    var draggingDiagramSlider by remember { mutableStateOf(false) }
+
+    fun updateDiagramTwoRows(value: Boolean) {
+        diagramTwoRows = value
+        visualPrefs.edit().putBoolean("diagram_two_rows", value).apply()
+    }
+    fun updateDiagramSizeScale(value: Float) {
+        val clamped = value.coerceIn(0.75f, 1.35f)
+        diagramSizeScale = clamped
+        visualPrefs.edit().putFloat("diagram_size_scale", clamped).apply()
+    }
+    fun updatePinDiagrams(value: Boolean) {
+        pinDiagramsOnScroll = value
+        visualPrefs.edit().putBoolean("diagram_pin_auto", value).apply()
+    }
     var zoomBadgeTrigger by remember { mutableIntStateOf(0) }
     var showZoomBadge by remember { mutableStateOf(false) }
 
@@ -1637,24 +1721,24 @@ fun ReaderScreen(
                 }
             }
 
-            if (!hideDiagrams && chords.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(chords, key = { "${selectedInstrument.name}:$it" }) { chord ->
-                        ChordDiagram(
-                            chord = chord,
-                            instrument = selectedInstrument,
-                            voicingIndex = selectedVoicings[chord] ?: 0,
-                            onClick = {
-                                pendingVoicingChoice = null
-                                inspectingChord = ChordInspectTarget(chord, null)
-                            },
-                        )
-                    }
-                }
-            } else {
+            AnimatedVisibility(
+                visible = !hideDiagrams && chords.isNotEmpty(),
+                enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 4 },
+                exit = fadeOut(tween(180)),
+            ) {
+                ChordDiagramsStrip(
+                    chords = chords,
+                    instrument = selectedInstrument,
+                    selectedVoicings = selectedVoicings,
+                    twoRows = diagramTwoRows,
+                    sizeScale = diagramSizeScale,
+                    onChordClick = { chord ->
+                        pendingVoicingChoice = null
+                        inspectingChord = ChordInspectTarget(chord, null)
+                    },
+                )
+            }
+            if (hideDiagrams || chords.isEmpty()) {
                 Spacer(Modifier.height(12.dp))
             }
 
@@ -2027,6 +2111,43 @@ fun ReaderScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(AppIcons.Back, contentDescription = "Voltar")
+                }
+            }
+
+            // Diagramas fixos no topo: durante ajuste do slider (quando rolado) ou rolagem automática com fixação ativa
+            val scrolledPastDiagrams = scroll.value > with(LocalDensity.current) { 150.dp.roundToPx() }
+            val showFloatingDiagrams = !hideDiagrams && chords.isNotEmpty() && (
+                (draggingDiagramSlider && scrolledPastDiagrams) ||
+                    (pinDiagramsOnScroll && playing && scrolledPastDiagrams)
+            )
+            AnimatedVisibility(
+                visible = showFloatingDiagrams,
+                enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(180)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(top = if (headerProgress > 0.5f) 56.dp else 44.dp),
+            ) {
+                Surface(
+                    color = bgColor.copy(alpha = 0.96f),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        ChordDiagramsStrip(
+                            chords = chords,
+                            instrument = selectedInstrument,
+                            selectedVoicings = selectedVoicings,
+                            twoRows = diagramTwoRows,
+                            sizeScale = diagramSizeScale,
+                            onChordClick = { chord ->
+                                pendingVoicingChoice = null
+                                inspectingChord = ChordInspectTarget(chord, null)
+                            },
+                        )
+                    }
                 }
             }
 
@@ -2654,14 +2775,29 @@ fun ReaderScreen(
     if (settingsSheetOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var settingsPage by remember(settingsSheetOpen) { mutableStateOf("main") }
+        val chromeAlpha by animateFloatAsState(
+            targetValue = if (draggingDiagramSlider) 0f else 1f,
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+            label = "SettingsSheetChromeAlpha",
+        )
         fun handleSheetBack() {
-            if (settingsPage == "main") settingsSheetOpen = false else settingsPage = "main"
+            if (draggingDiagramSlider) {
+                draggingDiagramSlider = false
+            } else if (settingsPage == "main") {
+                settingsSheetOpen = false
+            } else {
+                settingsPage = "main"
+            }
         }
         ModalBottomSheet(
-            onDismissRequest = { settingsSheetOpen = false },
+            onDismissRequest = {
+                draggingDiagramSlider = false
+                settingsSheetOpen = false
+            },
             sheetState = sheetState,
             dragHandle = null,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            scrimColor = BottomSheetDefaults.ScrimColor.copy(alpha = BottomSheetDefaults.ScrimColor.alpha * chromeAlpha),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = chromeAlpha),
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
@@ -2715,7 +2851,7 @@ fun ReaderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 Icon(
-                                    if (anyVisualHidden) AppIcons.EyeOff else AppIcons.Eye,
+                                    if (hideSections || hideDuration || hideIntroSolo || hideTabs || hideNotes) AppIcons.EyeOff else AppIcons.Eye,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(22.dp),
@@ -2727,7 +2863,49 @@ fun ReaderScreen(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        "Ocultar diagramas, seções, duração, intro/solo e tablaturas",
+                                        "Ocultar seções, duração, intro/solo, tablaturas e observações",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    AppIcons.Chevron,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { settingsPage = "diagrams" }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Icon(
+                                    AppIcons.Capo,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Diagramas",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        if (hideDiagrams) {
+                                            "Ocultos · toque para exibir ou configurar"
+                                        } else {
+                                            val layoutTxt = if (diagramTwoRows) "2 linhas" else "1 linha"
+                                            "$layoutTxt · ${(diagramSizeScale * 100).toInt()}%" +
+                                                if (pinDiagramsOnScroll) " · Fixo na rolagem" else ""
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -2775,7 +2953,7 @@ fun ReaderScreen(
                                 thickness = 0.6.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                             )
-                            ReaderVisualElement.entries.forEach { elem ->
+                            ReaderVisualElement.entries.filter { it != ReaderVisualElement.Diagrams }.forEach { elem ->
                                 val mode = visualModes[elem] ?: VisualVisibilityMode.Visible
                                 var menuOpen by remember(elem) { mutableStateOf(false) }
                                 Row(
@@ -2871,6 +3049,282 @@ fun ReaderScreen(
                                         }
                                     }
                                 }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        "diagrams" -> {
+                            val diagMode = visualModes[ReaderVisualElement.Diagrams] ?: VisualVisibilityMode.Visible
+                            var diagMenuOpen by remember { mutableStateOf(false) }
+                            val controlsAlpha by animateFloatAsState(
+                                targetValue = if (hideDiagrams) 0.42f else 1f,
+                                animationSpec = tween(220),
+                                label = "DiagControlsAlpha",
+                            )
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { alpha = chromeAlpha },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = { settingsPage = "main" },
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(AppIcons.Back, contentDescription = "Voltar")
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Diagramas",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        "Exibição, disposição, tamanho e fixação",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { settingsSheetOpen = false }) {
+                                    Icon(AppIcons.Close, contentDescription = "Fechar")
+                                }
+                            }
+                            HorizontalDivider(
+                                thickness = 0.6.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f * chromeAlpha),
+                            )
+
+                            // 1. Exibir diagramas (mesmo seletor Visível / Nesta / Todas)
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { alpha = chromeAlpha }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Icon(
+                                    if (hideDiagrams) AppIcons.EyeOff else AppIcons.Eye,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Exibir diagramas",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        "Mostrar no topo da cifra",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Box {
+                                    Surface(
+                                        onClick = { diagMenuOpen = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.height(34.dp),
+                                    ) {
+                                        Row(
+                                            Modifier.padding(horizontal = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Icon(
+                                                if (diagMode.hidden) AppIcons.EyeOff else AppIcons.Eye,
+                                                contentDescription = null,
+                                                tint = if (diagMode.hidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                diagMode.shortLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (diagMode.hidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Icon(
+                                                AppIcons.ChevronDown,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = diagMenuOpen,
+                                        onDismissRequest = { diagMenuOpen = false },
+                                    ) {
+                                        VisualVisibilityMode.entries.forEach { opt ->
+                                            val selected = opt == diagMode
+                                            DropdownMenuItem(
+                                                leadingIcon = {
+                                                    Icon(
+                                                        if (opt.hidden) AppIcons.EyeOff else AppIcons.Eye,
+                                                        contentDescription = null,
+                                                        tint = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                },
+                                                text = {
+                                                    Text(
+                                                        opt.menuLabel,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    setVisualMode(ReaderVisualElement.Diagrams, opt)
+                                                    diagMenuOpen = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2. Disposição: 1 linha ou 2 linhas
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { alpha = chromeAlpha * controlsAlpha }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    AppIcons.GridView,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Text(
+                                    "Disposição",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(false to "1 linha", true to "2 linhas").forEach { (two, label) ->
+                                        val selected = diagramTwoRows == two
+                                        Surface(
+                                            onClick = { if (!hideDiagrams) updateDiagramTwoRows(two) },
+                                            enabled = !hideDiagrams,
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.height(34.dp),
+                                        ) {
+                                            Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3. Tamanho com slider interativo (oculta o resto do menu enquanto desliza)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (draggingDiagramSlider) {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                shadowElevation = if (draggingDiagramSlider) 10.dp else 0.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { alpha = if (draggingDiagramSlider) 1f else controlsAlpha },
+                            ) {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = if (draggingDiagramSlider) 16.dp else 0.dp,
+                                            vertical = if (draggingDiagramSlider) 10.dp else 4.dp,
+                                        ),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            "Tamanho dos diagramas",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            "${(diagramSizeScale * 100).toInt()}%",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = HIGHLIGHT_ORANGE,
+                                        )
+                                    }
+                                    Slider(
+                                        value = diagramSizeScale,
+                                        onValueChange = { v ->
+                                            if (!hideDiagrams) {
+                                                draggingDiagramSlider = true
+                                                updateDiagramSizeScale(v)
+                                            }
+                                        },
+                                        onValueChangeFinished = {
+                                            draggingDiagramSlider = false
+                                        },
+                                        enabled = !hideDiagrams,
+                                        valueRange = 0.75f..1.35f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = HIGHLIGHT_ORANGE,
+                                            activeTrackColor = HIGHLIGHT_ORANGE,
+                                            inactiveTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                                        ),
+                                    )
+                                }
+                            }
+
+                            // 4. Fixar no topo ao rolar automaticamente
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { alpha = chromeAlpha * controlsAlpha }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Icon(
+                                    AppIcons.Play,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Fixar na rolagem automática",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        "Mantém os diagramas visíveis no topo ao rolar",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = pinDiagramsOnScroll,
+                                    onCheckedChange = { if (!hideDiagrams) updatePinDiagrams(it) },
+                                    enabled = !hideDiagrams,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = HIGHLIGHT_ORANGE,
+                                    ),
+                                )
                             }
                             Spacer(Modifier.height(6.dp))
                         }
