@@ -1173,6 +1173,7 @@ private fun ChordDiagramsStrip(
 
 @Composable
 private fun PreviewAudioCard(
+    coverUrl: String,
     previewUrl: String,
     canExpand: Boolean,
 ) {
@@ -1263,51 +1264,63 @@ private fun PreviewAudioCard(
     }
 
     val expanded = (playing || loading) && canExpand
-    val buttonSize = 46.dp
+    val cardHeight = 46.dp
+    val collapsedWidth = 76.dp
     val animatedWidth by animateDpAsState(
-        targetValue = if (expanded) 156.dp else buttonSize,
+        targetValue = if (expanded) 172.dp else collapsedWidth,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "PreviewAudioWidth",
     )
 
     Surface(
-        shape = CircleShape,
-        color = if (!expanded && (playing || loading)) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
-            .height(buttonSize)
+            .height(cardHeight)
             .width(animatedWidth),
     ) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                .padding(start = if (expanded) 5.dp else 0.dp, end = if (expanded) 12.dp else 0.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
-        ) {
-            Surface(
-                onClick = ::toggle,
-                shape = CircleShape,
-                color = if (playing || loading) HIGHLIGHT_ORANGE else Color.Transparent,
-                modifier = Modifier.size(if (expanded) 36.dp else buttonSize),
+        if (expanded) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(17.dp),
-                            strokeWidth = 2.dp,
-                            color = Color.White,
-                        )
-                    } else {
-                        Icon(
-                            if (playing) AppIcons.Stop else AppIcons.Play,
-                            contentDescription = if (playing) "Parar prévia" else "Ouvir prévia",
-                            tint = if (playing) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(if (playing) 16.dp else 20.dp),
-                        )
+                // Cover vem para a frente com o botão Stop dentro
+                val thumbShape = RoundedCornerShape(9.dp)
+                Surface(
+                    onClick = ::toggle,
+                    shape = thumbShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (coverUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = coverUrl,
+                                contentDescription = "Parar prévia",
+                                modifier = Modifier.fillMaxSize().clip(thumbShape),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)))
+                        if (loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White,
+                            )
+                        } else {
+                            Icon(
+                                AppIcons.Stop,
+                                contentDescription = "Parar prévia",
+                                tint = HIGHLIGHT_ORANGE,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
-            }
-            if (expanded) {
                 // Barra de progresso clicável (seek)
                 Box(
                     Modifier
@@ -1339,6 +1352,47 @@ private fun PreviewAudioCard(
                                 .clip(CircleShape)
                                 .background(HIGHLIGHT_ORANGE),
                         )
+                    }
+                }
+            }
+        } else {
+            val coverShape = RoundedCornerShape(12.dp)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(coverShape)
+                    .clickable(onClick = ::toggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (coverUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = coverUrl,
+                        contentDescription = "Capa da música",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.40f)))
+                Surface(
+                    shape = CircleShape,
+                    color = if (playing || loading) HIGHLIGHT_ORANGE else Color.Black.copy(alpha = 0.55f),
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White,
+                            )
+                        } else {
+                            Icon(
+                                if (playing) AppIcons.Stop else AppIcons.Play,
+                                contentDescription = if (playing) "Parar prévia" else "Ouvir prévia",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1591,6 +1645,7 @@ fun ReaderScreen(
                 }
                 val canExpandPreview = song.title.length <= 18 && song.artist.length <= 20
                 PreviewAudioCard(
+                    coverUrl = song.coverUrl.ifBlank { song.artistImageUrl },
                     previewUrl = song.previewUrl,
                     canExpand = canExpandPreview,
                 )
@@ -1604,7 +1659,7 @@ fun ReaderScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(top = 18.dp),
             ) {
                 Box {
                     Surface(
