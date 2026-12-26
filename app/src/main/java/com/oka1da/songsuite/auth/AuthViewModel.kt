@@ -2,6 +2,7 @@ package com.oka1da.songsuite.auth
 
 import android.app.Activity
 import android.app.Application
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -73,15 +74,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 auth!!.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
             } catch (_: GetCredentialCancellationException) {
                 // Dismissing the native account picker is not an authentication error.
-            } catch (_: NoCredentialException) {
+            } catch (e: NoCredentialException) {
+                Log.w("AuthViewModel", "Google Sign-In: no credential available", e)
                 error = "Nenhuma conta disponível. Adicione uma conta Google ao aparelho e tente novamente."
-            } catch (_: FirebaseNetworkException) {
+            } catch (e: FirebaseNetworkException) {
+                Log.w("AuthViewModel", "Google Sign-In: network error", e)
                 error = "Não foi possível conectar. Verifique sua internet e tente novamente."
-            } catch (_: FirebaseAuthInvalidCredentialsException) {
+            } catch (e: FirebaseAuthInvalidCredentialsException) {
+                Log.e("AuthViewModel", "Google Sign-In: invalid credentials", e)
                 error = "Não foi possível validar sua conta. Tente entrar novamente."
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e("AuthViewModel", "Google Sign-In failed", e)
                 error = "Não foi possível entrar com o Google agora. Tente novamente."
             } finally {
                 busy = false

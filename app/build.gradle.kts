@@ -22,8 +22,11 @@ android {
     }
 
     signingConfigs.getByName("debug") {
-        providers.environmentVariable("SONGSUITE_DEBUG_KEYSTORE").orNull?.let { path ->
-            storeFile = file(path)
+        val keystoreFile = providers.environmentVariable("SONGSUITE_DEBUG_KEYSTORE").orNull
+            ?.let(::file)
+            ?: rootProject.file(".songsuite-debug.keystore").takeIf { it.exists() }
+        keystoreFile?.let { file ->
+            storeFile = file
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
