@@ -15,7 +15,7 @@ internal object InstrumentIcons {
         shape("M14 2h4v6h-1v6h-2V8h-1Z")
         shape("M15 13c-1.8-1.7-5-.7-5 1.8 0 1.7 1.4 2.3.3 3.8C7.1 22.9 8.7 29 16 29s8.9-6.1 5.7-10.4c-1.1-1.5.3-2.1.3-3.8 0-2.5-3.2-3.5-5-1.8ZM13.9 19a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0ZM13.4 24h5.2v1.2h-5.2Z")
         line("M13.1 3h.9m-.9 2.6h.9M18 3h.9m-.9 2.6h.9", 1.2f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val Keyboard: ImageVector = ImageVector.Builder(
@@ -35,7 +35,7 @@ internal object InstrumentIcons {
         shape("M14.8 7V4.5c0-1.3.8-2.5 2.2-2.5h2.3v2.7L17 7v10.8h-2.2Z")
         shape("M14.8 15.2c-1.8.1-2.9-1.7-2.6-3.6-2.1 1.2-3 4-2.2 6.2.6 1.5.1 2.5-1 4-2.7 3.7.8 7.7 6.8 7.7 5.7 0 9.1-4 6.4-7.7-1.2-1.6-1.6-2.6-1-4.2.6-1.7.4-3.7-1-4.8 0 1.8-1.8 3.2-3.2 2.4ZM13.8 18.7h4.4V20h-4.4ZM13.8 21.4h4.4v1.3h-4.4ZM13.5 24.5h5v1.5h-5ZM19.25 23.8a.8.8 0 1 0 1.6 0 .8.8 0 1 0-1.6 0Z")
         line("M19.3 2.8h1M18.7 4.6h1M17.4 6.2h1", 1.0f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val Bass: ImageVector = ImageVector.Builder(
@@ -57,7 +57,7 @@ internal object InstrumentIcons {
         shape("M14.3 3h3.4v5h-.8v6.5h-1.8V8h-.8Z")
         shape("M15.1 13.7c-2.4-1.4-5 .4-4.2 2.9.5 1.5.2 2.1-.9 3.3-3 3.5-.5 8.1 6 8.1s9-4.6 6-8.1c-1.1-1.2-1.4-1.8-.9-3.3.8-2.5-1.8-4.3-4.2-2.9ZM14.2 19.2a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0ZM14 24h4v1.1h-4Z")
         line("M13 4h1.3M13 6.8h1.3M17.7 4H19M17.7 6.8H19", 1.5f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val Cavaquinho: ImageVector = ImageVector.Builder(
@@ -69,7 +69,7 @@ internal object InstrumentIcons {
         shape("M14.6 3h2.8v5h-.6v7h-1.6V8h-.6Z")
         shape("M15.2 14.5c-1.8-1.6-5.1-.2-4.8 2.2.2 1.4 1.5 2.1.2 3.5C6.6 24.3 10.1 29 16 29s9.4-4.7 5.4-8.8c-1.3-1.4 0-2.1.2-3.5.3-2.4-3-3.8-4.8-2.2ZM14.1 20.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0ZM13.6 25h4.8v1.1h-4.8Z")
         line("M13.5 4h1.1m-1.1 2.5h1.1M17.4 4h1.1m-1.1 2.5h1.1", 1.2f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val ViolaCaipira: ImageVector = ImageVector.Builder(
@@ -82,7 +82,7 @@ internal object InstrumentIcons {
         line("M14.7 14c-2-1.7-5 .1-4.4 2.6.4 1.7.6 2-.6 3.5C6.5 24.1 9.7 29 16 29s9.5-4.9 6.3-8.9c-1.2-1.5-1-1.8-.6-3.5.6-2.5-2.4-4.3-4.4-2.6Z", 1.5f)
         line("M14.2 19.7a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0Z", 1.35f)
         line("M13.5 25h5M13 3.3h1m-1 2h1m-1 2h1M18 3.3h1m-1 2h1m-1 2h1", 1.0f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val Drums: ImageVector = ImageVector.Builder(
@@ -106,7 +106,7 @@ internal object InstrumentIcons {
         shape("M15 12c-1.1-1.1-4.5-1-4.7 1.7-.1 1.3.5 2.1 1.7 2.8l-1.4 1.8c1.6.9 1.6 2.1-.1 2.6-3.1 1.6-1.8 6.7 1.1 7.5 2.7.8 6.1.8 8.8 0 2.9-.8 4.2-5.9 1.1-7.5-1.7-.5-1.7-1.7-.1-2.6L20 16.5c1.2-.7 1.8-1.5 1.7-2.8-.2-2.7-3.6-2.8-4.7-1.7ZM15.2 13h1.6v7h-1.6ZM14.7 23h2.6l-1.3 4ZM12.8 19.5h1v3h-1ZM18.2 19.5h1v3h-1Z")
         line("M24 4.5V26M25.5 4.5V26M24 25.5h1.5", 0.9f)
         line("M13.8 2h1.1M17.1 4h1.1", 1.1f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val Flute: ImageVector = ImageVector.Builder(
@@ -117,7 +117,7 @@ internal object InstrumentIcons {
         addGroup(rotate = 42f, pivotX = 16f, pivotY = 16f)
         shape("M14 2.5h4v5l.5 2v18h-5v-18l.5-2ZM15 5h2v2h-2ZM15.15 11a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0ZM15.15 14.3a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0ZM15.15 17.6a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0ZM15.15 20.9a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0ZM15.15 24.2a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0Z")
         line("M13.5 28.8h5", 1.2f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val Trumpet: ImageVector = ImageVector.Builder(
@@ -128,7 +128,7 @@ internal object InstrumentIcons {
         addGroup(rotate = 32f, pivotX = 16f, pivotY = 16f)
         shape("M17.6 3c-2.3 3.9-1.6 6.2-1.6 8h4.8c0-1.8.7-4.1 3-8Z")
         line("M18.4 10.5v12.7c0 3.6-3 5.3-6.1 4.2-2.1-.7-2.8-2.3-2.8-4.2V14M14.3 13v10c0 2.4-2.1 2.5-2.1.2V13M7 20h11.4M7 23h11.4M6.5 17v7M8 14h3M12 13h3M16 12h3M5.5 27h3M7 24v3", 1.35f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val Clarinet: ImageVector = ImageVector.Builder(
@@ -139,7 +139,7 @@ internal object InstrumentIcons {
         addGroup(rotate = -40f, pivotX = 16f, pivotY = 16f)
         shape("M15.2 2h1.6l.8 4.5-.7 2h-1.8l-.7-2ZM14.4 9h3.2v14c0 2.5 1.3 4.2 2.6 6h-8.4c1.3-1.8 2.6-3.5 2.6-6ZM15.3 11.3a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0ZM15.3 14.3a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0ZM15.3 17.3a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0ZM15.3 20.3a0.7 0.7 0 1 0 1.4 0a0.7 0.7 0 1 0 -1.4 0Z")
         line("M13.5 8h5M13.5 23.5h5M11.3 29.2h9.4M18.9 11.5v9M18.9 13h1m-1 3h1m-1 3h1", 0.9f)
-        popGroup()
+        clearGroup()
     }.build()
 
     val Harp: ImageVector = ImageVector.Builder(

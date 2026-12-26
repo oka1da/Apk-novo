@@ -27,7 +27,7 @@ def emit(element, indent='            '):
         result = [f'{indent}addGroup(rotate = {rotation[1]}f, pivotX = 16f, pivotY = 16f)']
         for child in element:
             result.extend(emit(child, indent))
-        return result + [f'{indent}popGroup()']
+        return result + [f'{indent}clearGroup()']
     if tag != 'path':
         raise ValueError(f'Unsupported SVG element: {tag}')
     data = element.attrib['d']
