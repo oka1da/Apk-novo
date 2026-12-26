@@ -1820,9 +1820,6 @@ fun ReaderScreen(
                         }
                     }
                 }
-                val inAnyList = remember(playlists, customTabs, song.id) {
-                    playlists.any { song.id in it.songIds } || customTabs.any { song.id in it.songIds }
-                }
                 Surface(
                     onClick = { saveSheetOpen = true },
                     shape = RoundedCornerShape(12.dp),
@@ -1833,7 +1830,7 @@ fun ReaderScreen(
                         Icon(
                             AppIcons.NewPlaylist,
                             contentDescription = "Salvar em setlist ou seção",
-                            tint = if (inAnyList) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -2753,7 +2750,7 @@ fun ReaderScreen(
                                 }
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (selected) HIGHLIGHT_ORANGE else Color.Transparent,
+                                    color = if (selected) Color(0xFF22C55E) else Color.Transparent,
                                     border = if (selected) null else BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant),
                                     modifier = Modifier.size(26.dp),
                                 ) {
@@ -2829,7 +2826,7 @@ fun ReaderScreen(
                                 }
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (selected) HIGHLIGHT_ORANGE else Color.Transparent,
+                                    color = if (selected) Color(0xFF22C55E) else Color.Transparent,
                                     border = if (selected) null else BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant),
                                     modifier = Modifier.size(26.dp),
                                 ) {
