@@ -89,4 +89,16 @@ internal object AppIcons {
         line("M10.4 11.2l-1.9-2.1c-.8-.8-2-.2-2 1v3.8c0 .8-.5 1.4-.9 2.1-.8 1.2-.6 2.9.5 4 1.2 1.2 3.3 1.8 5.9 1.8s4.7-.6 5.9-1.8c1.1-1.1 1.3-2.8.5-4-.4-.7-.9-1.3-.9-2.1v-1.2c0-.9-.9-1.4-1.7-.9l-1.8 1.1Z", 1.5f)
         line("M9.8 15.8h4.4 M9.8 18.2h4.4", 1.45f)
     }
+    // Ícones arredondados comerciais do dock do Reader
+    val DockBack = lineIcon(circle(12f, 12f, 8.5f) + "M13.5 8.5L10 12l3.5 3.5")
+    val DockTone = lineIcon("M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4ZM12 7.5v5M9.5 10h5M9.5 15.8h5")
+    val DockScroll = lineIcon(circle(12f, 12f, 8.5f) + "M9 10.5l3 3 3-3M9 14l3 3 3-3")
+    val DockScrollPause = lineIcon(circle(12f, 12f, 8.5f) + "M10 9v6M14 9v6")
+    val DockCapo = lineIcon("M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4ZM6.5 9.5h11M9.5 9.5v6.5M14.5 9.5v6.5")
+    val DockOptions = lineIcon(
+        circle(8.2f, 8.2f, 2.5f) +
+            circle(15.8f, 8.2f, 2.5f) +
+            circle(8.2f, 15.8f, 2.5f) +
+            "M15.8 13.3v5M13.3 15.8h5",
+    )
 }

@@ -2134,13 +2134,13 @@ fun ReaderScreen(
 
                         DockItem(
                             label = "Voltar",
-                            icon = AppIcons.Back,
+                            icon = AppIcons.DockBack,
                             active = false,
                             onClick = onBack,
                         )
                         DockItem(
                             label = "Tom",
-                            icon = AppIcons.Note,
+                            icon = AppIcons.DockTone,
                             active = activeDockPopup == ReaderDockPopup.Key,
                             onClick = {
                                 if (activeDockPopup == ReaderDockPopup.Key) {
@@ -2153,13 +2153,13 @@ fun ReaderScreen(
                         )
                         DockItem(
                             label = if (playing) "Pausar" else "Rolagem",
-                            icon = if (playing) AppIcons.Pause else AppIcons.Play,
+                            icon = if (playing) AppIcons.DockScrollPause else AppIcons.DockScroll,
                             active = playing,
                             onClick = { playing = !playing },
                         )
                         DockItem(
                             label = "Capo",
-                            icon = AppIcons.Capo,
+                            icon = AppIcons.DockCapo,
                             active = activeDockPopup == ReaderDockPopup.Capo,
                             onClick = {
                                 if (activeDockPopup == ReaderDockPopup.Capo) {
@@ -2172,7 +2172,7 @@ fun ReaderScreen(
                         )
                         DockItem(
                             label = "Ajustes",
-                            icon = AppIcons.Settings,
+                            icon = AppIcons.DockOptions,
                             active = settingsSheetOpen,
                             onClick = {
                                 activeDockPopup = null
