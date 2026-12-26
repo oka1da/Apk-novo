@@ -1466,7 +1466,7 @@ fun ReaderScreen(
             }
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 8.dp, bottom = 22.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1926,10 +1926,13 @@ fun ReaderScreen(
                         Box(Modifier.fillMaxWidth()) {
                             val hasSavedOverride = (target.occurrenceKey != null && occurrenceVoicings.containsKey(target.occurrenceKey)) ||
                                 ((selectedVoicings[chord] ?: 0) != 0)
+                            val hasVoicingChange = safeIdx != initialIdx ||
+                                (target.occurrenceKey != null && applyToAll && (selectedVoicings[chord] ?: 0) != safeIdx)
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(6.dp),
+                                    .padding(top = 6.dp, end = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (safeIdx > 0 || hasSavedOverride) {
@@ -1943,25 +1946,25 @@ fun ReaderScreen(
                                                 selectedVoicings = selectedVoicings - chord
                                             }
                                         },
-                                        modifier = Modifier.size(34.dp),
+                                        modifier = Modifier.size(40.dp),
                                     ) {
                                         Icon(
                                             AppIcons.Undo,
                                             contentDescription = "Voltar à primeira forma",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(21.dp),
                                         )
                                     }
                                 }
                                 IconButton(
                                     onClick = { inspectingChord = null },
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(40.dp),
                                 ) {
                                     Icon(
                                         AppIcons.Close,
                                         contentDescription = "Fechar",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(21.dp),
                                     )
                                 }
                             }
@@ -2090,8 +2093,9 @@ fun ReaderScreen(
                                             }
                                             inspectingChord = null
                                         },
+                                        enabled = hasVoicingChange,
                                         shape = RoundedCornerShape(12.dp),
-                                        color = HIGHLIGHT_ORANGE,
+                                        color = if (hasVoicingChange) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.surfaceContainerHighest,
                                         modifier = Modifier.height(40.dp),
                                     ) {
                                         Box(
@@ -2102,7 +2106,7 @@ fun ReaderScreen(
                                                 "Salvar",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                color = if (hasVoicingChange) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                                             )
                                         }
                                     }
