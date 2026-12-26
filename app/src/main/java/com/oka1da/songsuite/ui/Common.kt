@@ -76,7 +76,7 @@ internal fun SaveBar(saveLabel: String, enabled: Boolean, onCancel: () -> Unit, 
 }
 
 internal val ACCENT_MARKS = Regex("\\p{Mn}+")
-internal val HIGHLIGHT_ORANGE = Color(0xFFF97316)
+internal val HIGHLIGHT_ORANGE = Color(0xFFE08A45)
 
 internal fun normalizeSearch(text: String): String =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENT_MARKS, "").lowercase()
