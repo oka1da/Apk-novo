@@ -1128,7 +1128,19 @@ fun SongEditorScreen(
                                             }
                                             else -> (nextTapX / currentSpaceW).toInt()
                                         }.coerceIn(0, currentMaxC)
-                                        chordTarget = cur.copy(col = nextCol, tapX = nextTapX)
+                                        val snappedX = when {
+                                            trimmed.isEmpty() -> nextCol * currentSpaceW
+                                            layout != null && trimmed.length <= layoutLen -> {
+                                                if (nextCol < trimmed.length) {
+                                                    layout.getBoundingBox(nextCol).left
+                                                } else {
+                                                    val lastRight = layout.getBoundingBox(trimmed.length - 1).right
+                                                    lastRight + (nextCol - trimmed.length) * currentSpaceW
+                                                }
+                                            }
+                                            else -> nextCol * currentSpaceW
+                                        }
+                                        chordTarget = cur.copy(col = nextCol, tapX = snappedX)
                                     }
                                 },
                         ) {
@@ -1408,7 +1420,8 @@ private fun ChordAreaRow(
                 }
                 if (activeTarget != null) {
                     val boxW = 20.dp.toPx()
-                    val clampedX = activeTarget.tapX.coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
+                    val padH = 3.dp.toPx()
+                    val clampedX = (activeTarget.tapX - padH).coerceIn(0f, (size.width - boxW).coerceAtLeast(0f))
                     val padV = 1.dp.toPx()
                     val rectTopLeft = Offset(clampedX, padV)
                     val rectSize = Size(boxW, (size.height - padV * 2).coerceAtLeast(4f))
@@ -1480,7 +1493,19 @@ private fun ChordAreaRow(
                             }
                             else -> (offset.x / sw).toInt()
                         }.coerceIn(0, currentMaxCols)
-                        currentOnTapEmpty(col, offset.x)
+                        val snappedX = when {
+                            trimmed.isEmpty() -> col * sw
+                            layout != null && trimmed.length <= layoutLen -> {
+                                if (col < trimmed.length) {
+                                    layout.getBoundingBox(col).left
+                                } else {
+                                    val lastRight = layout.getBoundingBox(trimmed.length - 1).right
+                                    lastRight + (col - trimmed.length) * sw
+                                }
+                            }
+                            else -> col * sw
+                        }
+                        currentOnTapEmpty(col, snappedX)
                     }
                 }
             },
