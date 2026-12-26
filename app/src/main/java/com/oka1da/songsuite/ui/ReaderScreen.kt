@@ -7,6 +7,7 @@ import android.media.MediaPlayer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -996,10 +998,15 @@ private fun ChordDiagram(
 }
 
 @Composable
-private fun PreviewAudioCard(coverUrl: String, previewUrl: String) {
+private fun PreviewAudioCard(
+    previewUrl: String,
+    canExpand: Boolean,
+) {
     val context = LocalContext.current
     var playing by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var durationMs by remember { mutableIntStateOf(0) }
     val player = remember { mutableStateOf<MediaPlayer?>(null) }
 
     DisposableEffect(previewUrl) {
@@ -1011,7 +1018,31 @@ private fun PreviewAudioCard(coverUrl: String, previewUrl: String) {
             player.value = null
             playing = false
             loading = false
+            progress = 0f
+            durationMs = 0
         }
+    }
+
+    LaunchedEffect(playing) {
+        while (playing) {
+            val mp = player.value
+            if (mp != null && durationMs > 0) {
+                val pos = runCatching { mp.currentPosition }.getOrDefault(0)
+                progress = (pos.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+            }
+            delay(100)
+        }
+    }
+
+    fun stopPlayback() {
+        player.value?.runCatching {
+            if (isPlaying) stop()
+            release()
+        }
+        player.value = null
+        playing = false
+        loading = false
+        progress = 0f
     }
 
     fun toggle() {
@@ -1019,15 +1050,8 @@ private fun PreviewAudioCard(coverUrl: String, previewUrl: String) {
             Toast.makeText(context, "Prévia de áudio indisponível para esta música.", Toast.LENGTH_SHORT).show()
             return
         }
-        val active = player.value
-        if (active != null) {
-            if (active.isPlaying) {
-                active.pause()
-                playing = false
-            } else {
-                active.start()
-                playing = true
-            }
+        if (playing || loading) {
+            stopPlayback()
             return
         }
         loading = true
@@ -1040,15 +1064,16 @@ private fun PreviewAudioCard(coverUrl: String, previewUrl: String) {
             )
             setOnPreparedListener {
                 loading = false
+                durationMs = it.duration.coerceAtLeast(1)
+                progress = 0f
                 it.start()
                 playing = true
             }
             setOnCompletionListener {
-                playing = false
+                stopPlayback()
             }
             setOnErrorListener { _, _, _ ->
-                loading = false
-                playing = false
+                stopPlayback()
                 Toast.makeText(context, "Não foi possível tocar a prévia.", Toast.LENGTH_SHORT).show()
                 true
             }
@@ -1056,50 +1081,126 @@ private fun PreviewAudioCard(coverUrl: String, previewUrl: String) {
                 setDataSource(previewUrl)
                 prepareAsync()
             }.onFailure {
-                loading = false
+                stopPlayback()
                 Toast.makeText(context, "Não foi possível tocar a prévia.", Toast.LENGTH_SHORT).show()
             }
         }
         player.value = mp
     }
 
-    val shape = RoundedCornerShape(10.dp)
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier
-            .size(width = 92.dp, height = 56.dp)
-            .clip(shape)
-            .clickable(onClick = ::toggle),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (coverUrl.isNotBlank()) {
-                AsyncImage(
-                    model = coverUrl,
-                    contentDescription = "Capa da música",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
+    val expanded = (playing || loading) && canExpand
+    val buttonSize = 46.dp
+
+    if (expanded) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .height(buttonSize)
+                .width(156.dp)
+                .animateContentSize(tween(240, easing = FastOutSlowInEasing)),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 5.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    onClick = ::toggle,
+                    shape = CircleShape,
+                    color = HIGHLIGHT_ORANGE,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White,
+                            )
+                        } else {
+                            Icon(
+                                AppIcons.Stop,
+                                contentDescription = "Parar prévia",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                }
+                // Barra de progresso clicável (seek)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(24.dp)
+                        .pointerInput(durationMs) {
+                            detectTapGestures { offset ->
+                                if (durationMs > 0 && size.width > 0) {
+                                    val fraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    val targetMs = (fraction * durationMs).toInt()
+                                    player.value?.runCatching { seekTo(targetMs) }
+                                    progress = fraction
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(HIGHLIGHT_ORANGE),
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = ::toggle)
+                .animateContentSize(tween(240, easing = FastOutSlowInEasing)),
+        ) {
+            if (!playing && !loading && canExpand) {
+                Text(
+                    "Escutar",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp),
                 )
             }
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
             Surface(
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.55f),
-                modifier = Modifier.size(30.dp),
+                color = if (playing || loading) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(buttonSize),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (loading) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
                             color = Color.White,
                         )
                     } else {
                         Icon(
-                            if (playing) AppIcons.Pause else AppIcons.Play,
-                            contentDescription = if (playing) "Pausar prévia" else "Ouvir prévia",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
+                            if (playing) AppIcons.Stop else AppIcons.Play,
+                            contentDescription = if (playing) "Parar prévia" else "Escutar prévia",
+                            tint = if (playing) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(if (playing) 17.dp else 19.dp),
                         )
                     }
                 }
@@ -1262,7 +1363,7 @@ fun ReaderScreen(
                         song.title,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (song.artist.isNotBlank()) {
@@ -1276,9 +1377,10 @@ fun ReaderScreen(
                         )
                     }
                 }
+                val canExpandPreview = song.title.length <= 18 && song.artist.length <= 20
                 PreviewAudioCard(
-                    coverUrl = song.coverUrl.ifBlank { song.artistImageUrl },
                     previewUrl = song.previewUrl,
+                    canExpand = canExpandPreview,
                 )
             }
 
