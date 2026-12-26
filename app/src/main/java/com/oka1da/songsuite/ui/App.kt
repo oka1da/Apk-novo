@@ -287,6 +287,7 @@ fun CifraMasterApp(viewModel: LibraryViewModel, accountName: String, accountEmai
                                         onToggleFavorite = { viewModel.update { it.toggleFavorite(targetSong.id) } },
                                         onEdit = { editSongId = targetSong.id },
                                         onBack = ::goBack,
+                                        onOpenMenu = { scope.launch { drawer.open() } },
                                         fontSize = library.settings.readerFontSize,
                                         speed = library.settings.readerSpeed,
                                         onFontSize = { value -> viewModel.update { it.copy(settings = it.settings.copy(readerFontSize = value)) } },

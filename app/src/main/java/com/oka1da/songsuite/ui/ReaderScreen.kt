@@ -1286,6 +1286,7 @@ fun ReaderScreen(
     onToggleFavorite: () -> Unit,
     onEdit: () -> Unit,
     onBack: () -> Unit,
+    onOpenMenu: () -> Unit = {},
     fontSize: Int,
     speed: Int,
     onFontSize: (Int) -> Unit,
@@ -2004,8 +2005,8 @@ fun ReaderScreen(
                         }
 
                         DockItem(
-                            label = "Início",
-                            icon = DockTab.Home.outline,
+                            label = "Voltar",
+                            icon = AppIcons.Back,
                             active = false,
                             onClick = onBack,
                         )
@@ -2071,7 +2072,7 @@ fun ReaderScreen(
                     .height(64.dp),
             )
 
-            // Cabeçalho flutuante (overlay) vinculado à rolagem: desliza e some em degradê sem mover a seta
+            // Cabeçalho flutuante (overlay) vinculado à rolagem: menu (3 riscos) + título + ações somem juntos
             if (headerProgress > 0.01f) {
                 Box(
                     modifier = Modifier
@@ -2084,7 +2085,11 @@ fun ReaderScreen(
                 ) {
                     TopAppBar(
                         title = { Text("Música", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        navigationIcon = { Spacer(Modifier.width(48.dp)) },
+                        navigationIcon = {
+                            IconButton(onClick = onOpenMenu) {
+                                Icon(AppIcons.Menu, contentDescription = "Abrir menu")
+                            }
+                        },
                         actions = {
                             IconButton(onClick = onToggleFavorite) {
                                 Icon(
@@ -2102,18 +2107,6 @@ fun ReaderScreen(
                 }
             }
 
-            // Seta de voltar única e fixa no canto superior esquerdo (nunca sobe nem se move)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, top = 8.dp),
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(AppIcons.Back, contentDescription = "Voltar")
-                }
-            }
-
             // Diagramas fixos no topo: durante ajuste do slider (quando rolado) ou rolagem automática com fixação ativa
             val scrolledPastDiagrams = scroll.value > with(LocalDensity.current) { 150.dp.roundToPx() }
             val showFloatingDiagrams = !hideDiagrams && chords.isNotEmpty() && (
@@ -2128,7 +2121,7 @@ fun ReaderScreen(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = if (headerProgress > 0.5f) 56.dp else 44.dp),
+                    .padding(top = if (headerProgress > 0.5f) 56.dp else 0.dp),
             ) {
                 Surface(
                     color = bgColor.copy(alpha = 0.96f),
