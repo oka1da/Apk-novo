@@ -297,12 +297,16 @@ private enum class ReaderVisualElement(
     val subtitle: String,
 ) {
     Diagrams("diagrams", "Diagramas no topo", "Desenhos dos acordes"),
+    Sections("sections", "Seções da música", "Divisores de partes da música"),
+    Duration("duration", "Duração da música", "Tempo exibido abaixo do tom"),
     IntroSolo("intro_solo", "Intro e solo", "Seções instrumentais"),
     Tabs("tabs", "Tablaturas", "Linhas de tablatura (e|---)"),
     Notes("notes", "Observações", "Anotações da cifra");
 
     fun icon() = when (this) {
         Diagrams -> AppIcons.Capo
+        Sections -> AppIcons.Menu
+        Duration -> AppIcons.Clock
         IntroSolo -> AppIcons.Note
         Tabs -> AppIcons.ListView
         Notes -> AppIcons.Info
@@ -1300,10 +1304,12 @@ fun ReaderScreen(
         visualModes = visualModes + (elem to mode)
     }
     val hideDiagrams = visualModes[ReaderVisualElement.Diagrams]?.hidden == true
+    val hideSections = visualModes[ReaderVisualElement.Sections]?.hidden == true
+    val hideDuration = visualModes[ReaderVisualElement.Duration]?.hidden == true
     val hideIntroSolo = visualModes[ReaderVisualElement.IntroSolo]?.hidden == true
     val hideTabs = visualModes[ReaderVisualElement.Tabs]?.hidden == true
     val hideNotes = visualModes[ReaderVisualElement.Notes]?.hidden == true
-    val anyVisualHidden = hideDiagrams || hideIntroSolo || hideTabs || hideNotes
+    val anyVisualHidden = hideDiagrams || hideSections || hideDuration || hideIntroSolo || hideTabs || hideNotes
     var zoomBadgeTrigger by remember { mutableIntStateOf(0) }
     var showZoomBadge by remember { mutableStateOf(false) }
 
@@ -1687,7 +1693,7 @@ fun ReaderScreen(
                         )
                     }
                 }
-                if (song.duration.isNotBlank()) {
+                if (!hideDuration && song.duration.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Duração: ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
@@ -1712,7 +1718,7 @@ fun ReaderScreen(
             Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
                 sections.forEachIndexed { sectionIndex, section ->
                     Column(Modifier.fillMaxWidth()) {
-                        if (section.label != null) {
+                        if (!hideSections && section.label != null) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
