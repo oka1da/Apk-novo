@@ -44,6 +44,7 @@ internal object AppIcons {
     val Undo = lineIcon("M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11")
     val Redo = lineIcon("M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13")
     val Eye = lineIcon(circle(12f, 12f, 3f) + "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z")
+    val EyeOff = lineIcon("M3 3l18 18M10.6 10.6a3 3 0 0 0 4.2 4.2M9.9 5.2A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-3.4 4.4M6.3 6.3A18 18 0 0 0 2 12s3.5 7 10 7c1.4 0 2.7-.3 3.9-.8")
     val Pause = filledIcon("M7 5h3.5v14H7ZM13.5 5H17v14h-3.5Z")
     val Play = filledIcon("M8 5.14v13.72a.5.5 0 0 0 .76.43l11-6.86a.5.5 0 0 0 0-.86l-11-6.86a.5.5 0 0 0-.76.43Z")
     val Stop = filledIcon("M7 7h10v10H7Z")

@@ -285,6 +285,36 @@ private fun SectionBodyText(
 
 private enum class ReaderDockPopup { Key, Capo, Settings }
 
+private enum class VisualVisibilityMode(val shortLabel: String, val menuLabel: String, val hidden: Boolean) {
+    Visible("Visível", "Mostrar normalmente", false),
+    HideThis("Nesta", "Ocultar nesta música", true),
+    HideAll("Todas", "Ocultar em todas", true),
+}
+
+private enum class ReaderVisualElement(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+) {
+    Diagrams("diagrams", "Diagramas no topo", "Desenhos dos acordes"),
+    IntroSolo("intro_solo", "Intro e solo", "Seções instrumentais"),
+    Tabs("tabs", "Tablaturas", "Linhas de tablatura (e|---)"),
+    Notes("notes", "Observações", "Anotações da cifra");
+
+    fun icon() = when (this) {
+        Diagrams -> AppIcons.Capo
+        IntroSolo -> AppIcons.Note
+        Tabs -> AppIcons.ListView
+        Notes -> AppIcons.Info
+    }
+}
+
+private val INTRO_SOLO_SECTION = Regex(
+    """^(?:intro|introdução|introducao|solo|riff|interlúdio|interludio|passagem)\b.*""",
+    RegexOption.IGNORE_CASE,
+)
+private val TAB_LINE_READER = Regex("""^\s*(?:[A-Ga-g][#b]?\s*)?(?:\|?-{2,}|\|-)|^\s*[A-Ga-g][#b]?\|[^A-G]*$""")
+
 private enum class ReaderVersion(val label: String, val subtitle: String) {
     Principal("Principal", "Versão completa original"),
     Simplificada("Simplificada", "Acordes facilitados"),
@@ -1234,6 +1264,46 @@ fun ReaderScreen(
     var inspectingChord by remember { mutableStateOf<ChordInspectTarget?>(null) }
     var pendingVoicingChoice by remember { mutableStateOf<Pair<ChordInspectTarget, Int>?>(null) }
     var saveSheetOpen by remember { mutableStateOf(false) }
+    var visualsSheetOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val visualPrefs = remember(context) {
+        context.getSharedPreferences("reader_visuals", android.content.Context.MODE_PRIVATE)
+    }
+    var visualModes by remember(song.id) {
+        mutableStateOf(
+            ReaderVisualElement.entries.associateWith { elem ->
+                when {
+                    visualPrefs.getBoolean("all:${elem.key}", false) -> VisualVisibilityMode.HideAll
+                    visualPrefs.getBoolean("song:${song.id}:${elem.key}", false) -> VisualVisibilityMode.HideThis
+                    else -> VisualVisibilityMode.Visible
+                }
+            },
+        )
+    }
+    fun setVisualMode(elem: ReaderVisualElement, mode: VisualVisibilityMode) {
+        val editor = visualPrefs.edit()
+        when (mode) {
+            VisualVisibilityMode.Visible -> {
+                editor.putBoolean("all:${elem.key}", false)
+                editor.putBoolean("song:${song.id}:${elem.key}", false)
+            }
+            VisualVisibilityMode.HideThis -> {
+                editor.putBoolean("all:${elem.key}", false)
+                editor.putBoolean("song:${song.id}:${elem.key}", true)
+            }
+            VisualVisibilityMode.HideAll -> {
+                editor.putBoolean("all:${elem.key}", true)
+                editor.putBoolean("song:${song.id}:${elem.key}", false)
+            }
+        }
+        editor.apply()
+        visualModes = visualModes + (elem to mode)
+    }
+    val hideDiagrams = visualModes[ReaderVisualElement.Diagrams]?.hidden == true
+    val hideIntroSolo = visualModes[ReaderVisualElement.IntroSolo]?.hidden == true
+    val hideTabs = visualModes[ReaderVisualElement.Tabs]?.hidden == true
+    val hideNotes = visualModes[ReaderVisualElement.Notes]?.hidden == true
+    val anyVisualHidden = hideDiagrams || hideIntroSolo || hideTabs || hideNotes
     var zoomBadgeTrigger by remember { mutableIntStateOf(0) }
     var showZoomBadge by remember { mutableStateOf(false) }
 
@@ -1261,7 +1331,20 @@ fun ReaderScreen(
         adaptContentForInstrument(versionedContent, selectedInstrument)
     }
     val chords = remember(adaptedContent) { Chords.extractChords(adaptedContent) }
-    val sections = remember(adaptedContent) { splitSections(adaptedContent) }
+    val rawSections = remember(adaptedContent) { splitSections(adaptedContent) }
+    val sections = remember(rawSections, hideIntroSolo, hideTabs) {
+        rawSections.mapNotNull { sec ->
+            if (hideIntroSolo && sec.label != null && INTRO_SOLO_SECTION.matches(sec.label.trim())) {
+                return@mapNotNull null
+            }
+            val body = if (hideTabs) {
+                sec.body.split('\n').filterNot { TAB_LINE_READER.matches(it) }.joinToString("\n").trim('\n')
+            } else {
+                sec.body
+            }
+            if (body.isBlank()) null else sec.copy(body = body)
+        }
+    }
     val lyricColor = MaterialTheme.colorScheme.onSurface
     val displayKey = remember(song.key, semitones) {
         song.key.ifBlank { "C" }.let { Chords.transposeKey(it, semitones) }
@@ -1533,6 +1616,21 @@ fun ReaderScreen(
                         )
                     }
                 }
+                Surface(
+                    onClick = { visualsSheetOpen = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (anyVisualHidden) AppIcons.EyeOff else AppIcons.Eye,
+                            contentDescription = "Elementos visuais da cifra",
+                            tint = if (anyVisualHidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 if (extraMeta.isNotEmpty()) {
                     Text(
                         "  •  " + extraMeta.joinToString("  •  "),
@@ -1544,7 +1642,7 @@ fun ReaderScreen(
                 }
             }
 
-            if (chords.isNotEmpty()) {
+            if (!hideDiagrams && chords.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1602,7 +1700,7 @@ fun ReaderScreen(
                 }
             }
 
-            if (song.notes.isNotBlank()) {
+            if (!hideNotes && song.notes.isNotBlank()) {
                 Text(
                     song.notes,
                     style = MaterialTheme.typography.bodyMedium,
@@ -2586,6 +2684,165 @@ fun ReaderScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (visualsSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { visualsSheetOpen = false },
+            sheetState = sheetState,
+            dragHandle = null,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            contentWindowInsets = { WindowInsets(0) },
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+        ) {
+            BackHandler { visualsSheetOpen = false }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Elementos visuais",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "Escolha o que exibir nesta ou em todas as cifras",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { visualsSheetOpen = false }) {
+                        Icon(AppIcons.Close, contentDescription = "Fechar")
+                    }
+                }
+
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                )
+
+                ReaderVisualElement.entries.forEach { elem ->
+                    val mode = visualModes[elem] ?: VisualVisibilityMode.Visible
+                    var menuOpen by remember(elem) { mutableStateOf(false) }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (mode.hidden) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                HIGHLIGHT_ORANGE.copy(alpha = 0.14f)
+                            },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    elem.icon(),
+                                    contentDescription = null,
+                                    tint = if (mode.hidden) MaterialTheme.colorScheme.onSurfaceVariant else HIGHLIGHT_ORANGE,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                elem.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = if (mode.hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                elem.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box {
+                            Surface(
+                                onClick = { menuOpen = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.height(34.dp),
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(
+                                        if (mode.hidden) AppIcons.EyeOff else AppIcons.Eye,
+                                        contentDescription = null,
+                                        tint = if (mode.hidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        mode.shortLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (mode.hidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Icon(
+                                        AppIcons.ChevronDown,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                            ) {
+                                VisualVisibilityMode.entries.forEach { opt ->
+                                    val selected = opt == mode
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                if (opt.hidden) AppIcons.EyeOff else AppIcons.Eye,
+                                                contentDescription = null,
+                                                tint = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                opt.menuLabel,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        },
+                                        onClick = {
+                                            setVisualMode(elem, opt)
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
             }
         }
     }
