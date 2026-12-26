@@ -47,4 +47,11 @@ internal object AppIcons {
     val Pause = filledIcon("M7 5h3.5v14H7ZM13.5 5H17v14h-3.5Z")
     val Play = filledIcon("M8 5.14v13.72a.5.5 0 0 0 .76.43l11-6.86a.5.5 0 0 0 0-.86l-11-6.86a.5.5 0 0 0-.76.43Z")
     val Capo = lineIcon("M5 8h14M5 12h14M8 5v14M16 5v14")
+    val Verified = lineIcon("M12 3l2.1 1.5 2.6-.3 1.1 2.4 2.4 1.1-.3 2.6L21 12l-1.5 2.1.3 2.6-2.4 1.1-1.1 2.4-2.6-.3L12 21l-2.1-1.5-2.6.3-1.1-2.4-2.4-1.1.3-2.6L3 12l1.5-2.1-.3-2.6 2.4-1.1 1.1-2.4 2.6.3Z M9 12.2l2 2 4-4")
+    val AcousticGuitar = lineIcon("M19 5l-6.5 6.5M17.5 3.5l3 3M11.5 11.5a4.5 4.5 0 1 0 1 1M9.5 14.5l1 1")
+    val ElectricGuitar = lineIcon("M20 4l-7.5 7.5M18 3l3 3M11 10l-3.5 1.5L5 14l2 2.5L4.5 19l2.5 1.5 3-2.5 2.5 1.5 1.5-4Z")
+    val Ukulele = lineIcon("M18 6l-5 5M17 5l2 2M11 12a3.5 3.5 0 1 0 1 1M9.5 14.5h1")
+    val Cavaquinho = lineIcon("M18.5 5.5l-5.5 5.5M17.5 4.5l2 2M10.5 12.5a3.8 3.8 0 1 0 1 1M8.5 15.5l1.5-1.5")
+    val Keyboard = lineIcon("M3 6h18v12H3ZM8 6v12M12 6v12M16 6v12M6.5 6v6M10.5 6v6M14.5 6v6M18.5 6v6")
+    val Bass = lineIcon("M20.5 3.5l-9 9M19 2.5l2.5 2.5M10 12.5a4 4 0 1 0 1.5 1.5M7.5 16.5l2-2")
 }

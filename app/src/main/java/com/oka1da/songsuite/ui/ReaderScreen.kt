@@ -297,7 +297,16 @@ private enum class ReaderInstrument(
     Ukulele("Ukulele", "4 cordas · G C E A", 4),
     Cavaquinho("Cavaquinho", "4 cordas · D G B D", 4),
     Teclado("Teclado", "Piano · Teclas", 0),
-    Baixo("Baixo", "4 cordas · E A D G", 4),
+    Baixo("Baixo", "4 cordas · E A D G", 4);
+
+    fun icon() = when (this) {
+        Violao -> AppIcons.AcousticGuitar
+        Guitarra -> AppIcons.ElectricGuitar
+        Ukulele -> AppIcons.Ukulele
+        Cavaquinho -> AppIcons.Cavaquinho
+        Teclado -> AppIcons.Keyboard
+        Baixo -> AppIcons.Bass
+    }
 }
 
 private val NOTE_TO_SEMITONE = mapOf(
@@ -1254,16 +1263,17 @@ fun ReaderScreen(
                         onClick = { versionMenuOpen = true },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.height(34.dp),
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                AppIcons.Simplify,
+                                if (effectiveVersion == ReaderVersion.Principal) AppIcons.Verified else AppIcons.Simplify,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (effectiveVersion == ReaderVersion.Principal) READER_KEY_BLUE else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
@@ -1295,6 +1305,19 @@ fun ReaderScreen(
                             }
                             DropdownMenuItem(
                                 enabled = itemEnabled,
+                                leadingIcon = {
+                                    Icon(
+                                        if (ver == ReaderVersion.Principal) AppIcons.Verified else AppIcons.Simplify,
+                                        contentDescription = null,
+                                        tint = when {
+                                            !itemEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                            ver == ReaderVersion.Principal -> READER_KEY_BLUE
+                                            isSelected -> HIGHLIGHT_ORANGE
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
                                 text = {
                                     Column {
                                         Text(
@@ -1328,14 +1351,15 @@ fun ReaderScreen(
                         onClick = { instrumentMenuOpen = true },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.height(34.dp),
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                AppIcons.Note,
+                                selectedInstrument.icon(),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
@@ -1361,6 +1385,14 @@ fun ReaderScreen(
                         ReaderInstrument.entries.forEach { inst ->
                             val isSelected = inst == selectedInstrument
                             DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        inst.icon(),
+                                        contentDescription = null,
+                                        tint = if (isSelected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
                                 text = {
                                     Column {
                                         Text(
@@ -1390,7 +1422,7 @@ fun ReaderScreen(
                     onClick = { saveSheetOpen = true },
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(34.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
