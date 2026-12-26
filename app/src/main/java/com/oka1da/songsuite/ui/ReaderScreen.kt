@@ -109,6 +109,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -118,6 +119,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.oka1da.songsuite.R
 import com.oka1da.songsuite.data.Chords
 import com.oka1da.songsuite.data.CustomTab
 import com.oka1da.songsuite.data.Playlist
@@ -125,6 +127,11 @@ import com.oka1da.songsuite.data.Song
 import kotlinx.coroutines.delay
 
 private val READER_KEY_BLUE = Color(0xFF38BDF8)
+
+private val ReaderMonoFont = FontFamily(
+    Font(R.font.roboto_mono_regular, FontWeight.Normal),
+    Font(R.font.roboto_mono_bold, FontWeight.Bold),
+)
 
 private data class SongSection(val label: String?, val body: String)
 
@@ -284,7 +291,7 @@ private fun SectionBodyText(
             Text(
                 text = highlighted,
                 modifier = Modifier.fillMaxWidth(),
-                fontFamily = FontFamily.Monospace,
+                fontFamily = ReaderMonoFont,
                 fontSize = fontSize.sp,
                 letterSpacing = 0.sp,
                 lineHeight = if (isChord) (fontSize * 1.15f).sp else (fontSize * 1.35f).sp,
@@ -2123,24 +2130,38 @@ fun ReaderScreen(
                     .statusBarsPadding()
                     .padding(top = if (headerProgress > 0.5f) 56.dp else 0.dp),
             ) {
-                Surface(
-                    color = bgColor.copy(alpha = 0.96f),
-                    shadowElevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(Modifier.padding(horizontal = 16.dp)) {
-                        ChordDiagramsStrip(
-                            chords = chords,
-                            instrument = selectedInstrument,
-                            selectedVoicings = selectedVoicings,
-                            twoRows = diagramTwoRows,
-                            sizeScale = diagramSizeScale,
-                            onChordClick = { chord ->
-                                pendingVoicingChoice = null
-                                inspectingChord = ChordInspectTarget(chord, null)
-                            },
-                        )
+                Column(Modifier.fillMaxWidth()) {
+                    Surface(
+                        color = bgColor,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(Modifier.padding(horizontal = 16.dp)) {
+                            ChordDiagramsStrip(
+                                chords = chords,
+                                instrument = selectedInstrument,
+                                selectedVoicings = selectedVoicings,
+                                twoRows = diagramTwoRows,
+                                sizeScale = diagramSizeScale,
+                                onChordClick = { chord ->
+                                    pendingVoicingChoice = null
+                                    inspectingChord = ChordInspectTarget(chord, null)
+                                },
+                            )
+                        }
                     }
+                    // Degradê suave abaixo dos diagramas fixos para o texto sumir gradualmente
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(28.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to bgColor,
+                                    0.45f to bgColor.copy(alpha = 0.72f),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                    )
                 }
             }
 
