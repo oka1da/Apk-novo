@@ -59,7 +59,7 @@ internal fun AppSettingsScreen(
                     "theme" -> {
                         Text("Aparência do aplicativo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         val options = listOf(
-                            ThemeOption("graphite", "Grafite", "Alto contraste", Color(0xFF141414), Color(0xFF1E1E1E), Color(0xFF262626), Color(0xFF343438), Color(0xFFF5F5F5)),
+                            ThemeOption("graphite", "Grafite", "Alto contraste", Color(0xFF121212), Color(0xFF1B1B1D), Color(0xFF222225), Color(0xFF2C2C30), Color(0xFFF5F5F5)),
                             ThemeOption("dark", "Escuro", "Preto profundo", Color(0xFF080809), Color(0xFF1B1B1F), Color(0xFF1B1B1F), Color(0xFF2B2B30), Color.White),
                             ThemeOption("light", "Claro", "Visual diurno", Color(0xFFE8E8ED), Color.White, Color(0xFFF3F3F6), Color(0xFFD4D4DC), Color(0xFF111111)),
                             ThemeOption("system", "Sistema", "Segue o aparelho", Color(0xFF141414), Color(0xFF1E1E1E), Color(0xFF262626), Color(0xFF343438), Color.White, splitLight = true),
