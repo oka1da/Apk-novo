@@ -409,21 +409,36 @@ private enum class ReaderInstrument(
     val label: String,
     val subtitle: String,
     val strings: Int,
+    val hasDiagrams: Boolean = true,
 ) {
     Violao("Violão", "6 cordas · E A D G B E", 6),
-    Guitarra("Guitarra", "6 cordas · E A D G B E", 6),
-    Ukulele("Ukulele", "4 cordas · G C E A", 4),
-    Cavaquinho("Cavaquinho", "4 cordas · D G B D", 4),
     Teclado("Teclado", "Piano · Teclas", 0),
-    Baixo("Baixo", "4 cordas · E A D G", 4);
+    Guitarra("Guitarra", "6 cordas · E A D G B E", 6),
+    Baixo("Baixo", "4 cordas · E A D G", 4),
+    Ukulele("Ukulele", "4 cordas · G C E A", 4),
+    Cavaquinho("Cavaco", "4 cordas · D G B D", 4),
+    ViolaCaipira("Viola Caipira", "10 cordas · Cebolão", 0, hasDiagrams = false),
+    Bateria("Bateria", "Percussão · Ritmo", 0, hasDiagrams = false),
+    Violino("Violino", "4 cordas · G D A E", 0, hasDiagrams = false),
+    Flauta("Flauta", "Sopro · Melodia", 0, hasDiagrams = false),
+    Trompete("Trompete", "Metais · Bb", 0, hasDiagrams = false),
+    Clarinete("Clarinete", "Madeiras · Bb", 0, hasDiagrams = false),
+    Harpa("Harpa", "Cordas dedilhadas", 0, hasDiagrams = false);
 
     fun icon() = when (this) {
         Violao -> AppIcons.AcousticGuitar
+        Teclado -> AppIcons.Keyboard
         Guitarra -> AppIcons.ElectricGuitar
+        Baixo -> AppIcons.Bass
         Ukulele -> AppIcons.Ukulele
         Cavaquinho -> AppIcons.Cavaquinho
-        Teclado -> AppIcons.Keyboard
-        Baixo -> AppIcons.Bass
+        ViolaCaipira -> AppIcons.ViolaCaipira
+        Bateria -> AppIcons.Drums
+        Violino -> AppIcons.Violin
+        Flauta -> AppIcons.Flute
+        Trompete -> AppIcons.Trumpet
+        Clarinete -> AppIcons.Clarinet
+        Harpa -> AppIcons.Harp
     }
 }
 
@@ -456,7 +471,6 @@ private fun simplifyContent(content: String): String =
 private fun adaptChordForInstrument(token: String, instrument: ReaderInstrument): String {
     if (!Chords.isChord(token)) return token
     return when (instrument) {
-        ReaderInstrument.Violao, ReaderInstrument.Guitarra, ReaderInstrument.Teclado -> token
         ReaderInstrument.Ukulele, ReaderInstrument.Cavaquinho -> {
             val base = token.substringBefore("/")
             val hasSeven = base.contains("7") && !base.contains("7M") && !base.contains("maj7")
@@ -467,13 +481,14 @@ private fun adaptChordForInstrument(token: String, instrument: ReaderInstrument)
             val slashBass = token.substringAfter("/", "").let { ROOT_REGEX.find(it)?.value }
             slashBass ?: ROOT_REGEX.find(token)?.value ?: token
         }
+        else -> token
     }
 }
 
 private fun adaptContentForInstrument(content: String, instrument: ReaderInstrument): String {
-    if (instrument == ReaderInstrument.Violao ||
-        instrument == ReaderInstrument.Guitarra ||
-        instrument == ReaderInstrument.Teclado
+    if (instrument != ReaderInstrument.Ukulele &&
+        instrument != ReaderInstrument.Cavaquinho &&
+        instrument != ReaderInstrument.Baixo
     ) return content
     return content.split('\n').joinToString("\n") { line ->
         if (!Chords.isChordLine(line)) {
@@ -659,14 +674,14 @@ private fun lookupVoicings(chord: String, instrument: ReaderInstrument, maxCount
             }
             return out.sortedBy { it.firstOrNull { v -> v >= 0 } ?: 99 }.take(maxCount)
         }
-        ReaderInstrument.Teclado -> return emptyList()
+        else -> return emptyList()
     }
 
     val openNotes = when (instrument) {
         ReaderInstrument.Violao, ReaderInstrument.Guitarra -> intArrayOf(4, 9, 2, 7, 11, 4)
         ReaderInstrument.Ukulele -> intArrayOf(7, 0, 4, 9)
         ReaderInstrument.Cavaquinho -> intArrayOf(2, 7, 11, 2)
-        ReaderInstrument.Baixo, ReaderInstrument.Teclado -> return seed
+        else -> return seed
     }
     val required = chordPitchClasses(chord)
     if (required.isEmpty()) return seed
@@ -738,7 +753,7 @@ private fun playChordAudio(chord: String, instrument: ReaderInstrument, frets: I
                 ReaderInstrument.Ukulele -> intArrayOf(67, 60, 64, 69)
                 ReaderInstrument.Cavaquinho -> intArrayOf(62, 67, 71, 74)
                 ReaderInstrument.Baixo -> intArrayOf(28, 33, 38, 43)
-                ReaderInstrument.Teclado -> intArrayOf()
+                else -> intArrayOf()
             }
             frets.indices.mapNotNull { s ->
                 val f = frets[s]
@@ -878,7 +893,7 @@ private fun FretboardDiagram(
             ReaderInstrument.Ukulele -> intArrayOf(7, 0, 4, 9)
             ReaderInstrument.Cavaquinho -> intArrayOf(2, 7, 11, 2)
             ReaderInstrument.Baixo -> intArrayOf(4, 9, 2, 7)
-            ReaderInstrument.Teclado -> intArrayOf()
+            else -> intArrayOf()
         }
     }
     val rootPitch = remember(chord) {
@@ -1117,6 +1132,7 @@ private fun ChordDiagram(
             ReaderInstrument.Baixo -> activeFrets?.let {
                 FretboardDiagram(it, chord = chord, instrument = instrument, dotHighlight = HIGHLIGHT_ORANGE, sizeScale = sizeScale)
             }
+            else -> Unit
         }
     }
 }
@@ -1851,7 +1867,7 @@ fun ReaderScreen(
             }
 
             AnimatedVisibility(
-                visible = !hideDiagrams && chords.isNotEmpty(),
+                visible = !hideDiagrams && selectedInstrument.hasDiagrams && chords.isNotEmpty(),
                 enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 4 },
                 exit = fadeOut(tween(180)),
             ) {
@@ -1867,7 +1883,7 @@ fun ReaderScreen(
                     },
                 )
             }
-            if (hideDiagrams || chords.isEmpty()) {
+            if (hideDiagrams || !selectedInstrument.hasDiagrams || chords.isEmpty()) {
                 Spacer(Modifier.height(12.dp))
             }
 

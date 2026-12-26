@@ -51,43 +51,102 @@ internal object AppIcons {
     val Capo = lineIcon("M5 8h14M5 12h14M8 5v14M16 5v14")
     val Verified = lineIcon("M12 3l2.1 1.5 2.6-.3 1.1 2.4 2.4 1.1-.3 2.6L21 12l-1.5 2.1.3 2.6-2.4 1.1-1.1 2.4-2.6-.3L12 21l-2.1-1.5-2.6.3-1.1-2.4-2.4-1.1.3-2.6L3 12l1.5-2.1-.3-2.6 2.4-1.1 1.1-2.4 2.6.3Z M9 12.2l2 2 4-4")
     val AcousticGuitar = icon {
-        // Violão clássico vertical simétrico: mão, braço, corpo em 8, boca e cavalete
-        line("M10.6 2h2.8v2.8h-2.8Z M12 4.8v5.2", 1.5f)
-        line("M10 10c-2 0-3.2 1.2-2.9 2.9.2.9.7 1.4.2 2.1-1 1.2-1.3 2.8-.4 4.2.9 1.4 2.7 2.3 5.1 2.3s4.2-.9 5.1-2.3c.9-1.4.6-3-.4-4.2-.5-.7 0-1.2.2-2.1.3-1.7-.9-2.9-2.9-2.9Z", 1.5f)
-        line(circle(12f, 14.3f, 1.4f), 1.35f)
-        line("M9.8 18.4h4.4", 1.5f)
+        // Violão: silhueta sólida preenchida na diagonal 45° com boca recortada (EvenOdd)
+        shape(
+            "M19.8 2.6l1.6 1.6-2.4 2.4-1.2-.4-4.2 4.2c1.1 1.3 1 3.3-.2 4.5-.5.5-.7 1-.5 1.8.4 1.6-.2 3.4-1.6 4.4-1.8 1.3-4.4 1-6-.6-1.6-1.6-1.9-4.2-.6-6 1-1.4 2.8-2 4.4-1.6.8.2 1.3 0 1.8-.5 1.2-1.2 3.2-1.3 4.5-.2l4.2-4.2-.4-1.2Z" +
+                circle(9.7f, 14.3f, 1.35f),
+        )
     }
     val ElectricGuitar = icon {
-        // Guitarra elétrica vertical: headstock angulado, duplo cutaway assimétrico e captadores
-        line("M10.8 2.2l2.7.7-.7 2.5h-2Z M12 5.4v5.1", 1.5f)
-        line("M10.2 10.5l-1.5-1.2c-.8-.6-1.9 0-1.9 1.1v2.8c0 .8-.5 1.4-1 2.1-.9 1.2-.8 3 .3 4.2 1.2 1.3 3.4 2 5.9 2s4.7-.7 5.9-2c1.1-1.2 1.2-3 .3-4.2-.5-.7-1-1.3-1-2.1v-1.8c0-1-1-1.5-1.8-.9l-1.4 1Z", 1.5f)
-        line("M10 15.2h4 M10 17.7h4", 1.4f)
+        // Guitarra elétrica estilo Explorer/pontuda na diagonal com captadores recortados
+        shape(
+            "M20.4 2.4l1.2 1.2-2.2 1.8-.8-.2-4.9 4.9 2.3 1.4-4.6 8.3-1.6-1.1-5.8-2.2 7.5-4.3 1-1.3 4.9-4.9-.2-.8Z" +
+                "M9.4 13.6l1.7 1.7-.7.7-1.7-1.7Z M8.1 14.9l1.7 1.7-.7.7-1.7-1.7Z",
+        )
     }
     val Ukulele = icon {
-        // Ukulele compacto vertical: braço mais curto, corpo menor arredondado e boca circular
-        line("M10.9 4.2h2.2v2.3h-2.2Z M12 6.5v4.5", 1.5f)
-        line("M10.4 11c-1.6 0-2.6 1-2.4 2.4.1.7.5 1.1.1 1.7-.8 1-1 2.3-.3 3.4.8 1.2 2.2 1.9 4.2 1.9s3.4-.7 4.2-1.9c.7-1.1.5-2.4-.3-3.4-.4-.6 0-1 .1-1.7.2-1.4-.8-2.4-2.4-2.4Z", 1.5f)
-        line(circle(12f, 14.8f, 1.2f), 1.3f)
-        line("M10.4 18h3.2", 1.4f)
+        // Ukulele compacto preenchido na diagonal com boca recortada e 4 tarraxas
+        shape(
+            "M18.6 3.8l1.6 1.6-2.2 2.2-1-.3-3.6 3.6c1 1.1.9 2.8-.2 3.9-.4.4-.5.9-.3 1.5.4 1.4-.1 2.9-1.4 3.8-1.5 1.1-3.7.9-5.1-.5-1.4-1.4-1.6-3.6-.5-5.1.9-1.3 2.4-1.8 3.8-1.4.6.2 1.1.1 1.5-.3 1.1-1.1 2.8-1.2 3.9-.2l3.6-3.6-.3-1Z" +
+                circle(10.2f, 13.8f, 1.25f),
+        )
+        line("M17.2 3.4l.9.9 M18.3 2.3l.9.9 M19.7 5.9l.9.9 M20.8 4.8l.9.9", 1.1f)
     }
     val Cavaquinho = icon {
-        // Cavaquinho brasileiro vertical: corpo pequeno acinturado, boca e escudo
-        line("M10.5 3h3v2.5h-3Z M12 5.5v5.3", 1.5f)
-        line("M10.3 10.8c-1.8 0-2.9 1.1-2.6 2.6.2.8.8 1.2.8 1.8 0 .6-.8 1.2-1 2.2-.3 1.4.8 2.8 2.4 3.3.7.2 1.4.3 2.1.3s1.4-.1 2.1-.3c1.6-.5 2.7-1.9 2.4-3.3-.2-1-1-1.6-1-2.2 0-.6.6-1 .8-1.8.3-1.5-.8-2.6-2.6-2.6Z", 1.5f)
-        line(circle(12f, 14.6f, 1.35f), 1.3f)
-        line("M10.2 18.2h3.6", 1.4f)
+        // Cavaco preenchido na diagonal com corpo acinturado, boca recortada e tarraxas
+        shape(
+            "M19.2 3.2l1.6 1.6-2.3 2.3-1-.3-3.9 3.9c1.1 1.2 1 3-.2 4.2-.5.5-.6 1-.4 1.7.4 1.5-.2 3.1-1.5 4.1-1.7 1.2-4 1-5.5-.5-1.5-1.5-1.7-3.8-.5-5.5 1-1.3 2.6-1.9 4.1-1.5.7.2 1.2.1 1.7-.4 1.2-1.2 3-1.3 4.2-.2l3.9-3.9-.3-1Z" +
+                circle(9.8f, 14.2f, 1.3f),
+        )
+        line("M18 2.8l.7.7 M20.5 5.3l.7.7", 1.1f)
     }
     val Keyboard = icon {
-        // Teclado / piano comercial: teclas brancas bem definidas e teclas pretas preenchidas
-        line("M3 6.5a1.5 1.5 0 0 1 1.5-1.5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z", 1.6f)
-        line("M7.5 5v14 M12 5v14 M16.5 5v14", 1.3f)
-        shape("M6.3 5h2.4v7.6H6.3Z M10.8 5h2.4v7.6h-2.4Z M15.3 5h2.4v7.6h-2.4Z")
+        // Teclado preenchido comercial: moldura arredondada com teclas brancas e 2 teclas pretas grossas
+        shape(
+            "M4.5 4h15A2.5 2.5 0 0 1 22 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5v-11A2.5 2.5 0 0 1 4.5 4Z" +
+                "M4.2 6.2h2.8v7.6h1.3v4H4.2Z" +
+                "M9.7 13.8h1.1V6.2h2.4v7.6h1.1v4H9.7Z" +
+                "M15.7 13.8h1.3V6.2h2.8v11.6h-4.1Z",
+        )
     }
     val Bass = icon {
-        // Contra-baixo vertical: braço bem longo, 4 tarraxas em linha e corpo offset com chifre longo
-        line("M11 2h2v3h-2Z M13 2.6h1.5 M13 3.7h1.5 M13 4.8h1.5 M12 5v6.2", 1.5f)
-        line("M10.4 11.2l-1.9-2.1c-.8-.8-2-.2-2 1v3.8c0 .8-.5 1.4-.9 2.1-.8 1.2-.6 2.9.5 4 1.2 1.2 3.3 1.8 5.9 1.8s4.7-.6 5.9-1.8c1.1-1.1 1.3-2.8.5-4-.4-.7-.9-1.3-.9-2.1v-1.2c0-.9-.9-1.4-1.7-.9l-1.8 1.1Z", 1.5f)
-        line("M9.8 15.8h4.4 M9.8 18.2h4.4", 1.45f)
+        // Baixo: headstock clássico preenchido com 4 tarraxas salientes à esquerda
+        shape(
+            "M14.2 3.2c1.4 0 2.5 1.1 2.4 2.6-.1 1.1-.7 2-.5 3.4.3 2 1.6 4.4 1.6 6.2 0 1.4-.9 2.3-2.2 2.7l-1.3.4V21H9.4v-2.8l-.6-1.1 2.9-11.8c.3-1.3 1.3-2.1 2.5-2.1Z",
+        )
+        line("M10.4 5.2H8.2 M9.7 8.4H7.5 M9 11.6H6.8 M8.3 14.8H6.1", 1.5f)
+        shape(circle(7.6f, 5.2f, 1.0f) + circle(6.9f, 8.4f, 1.0f) + circle(6.2f, 11.6f, 1.0f) + circle(5.5f, 14.8f, 1.0f))
+    }
+    val ViolaCaipira = icon {
+        // Viola Caipira: contorno limpo na diagonal 45° com boca, cavalete e mão vazada
+        line("M14.5 9.5l3.3-3.3 M16.8 4.8l2.4-2.4 2.4 2.4-2.4 2.4Z", 1.45f)
+        line("M14.6 9.4c-1.3-1.1-3.1-.9-4.1.2-.5.5-1 .6-1.7.4-1.7-.4-3.6.3-4.5 1.9-1.1 1.9-.7 4.4.9 5.9 1.6 1.5 4.1 1.8 5.9.6 1.4-.9 2.1-2.7 1.6-4.3-.2-.7-.1-1.2.4-1.7 1.1-1 1.4-2.8.2-4Z", 1.45f)
+        line(circle(9.8f, 14.2f, 1.35f), 1.3f)
+        line("M7 15.6l1.5 1.5", 1.4f)
+    }
+    val Drums = icon {
+        // Bateria: bumbo central preenchido, 2 tons, 2 pratos em pedestais e pernas
+        shape(circle(12f, 15.6f, 3.6f))
+        shape("M6.4 10.6h3.8v2.2H6.4Z M13.8 10.6h3.8v2.2h-3.8Z")
+        line("M3.5 5.4l5.2 1.1 M15.5 7.4h5 M6.2 6.2v13.8 M18 7.4v12.6 M4.4 20l1.8-3 1.8 3 M16.2 20l1.8-3 1.8 3 M9.4 18.6l-1 1.4 M14.6 18.6l1 1.4", 1.3f)
+    }
+    val Violin = icon {
+        // Violino preenchido na diagonal com recortes laterais, f-holes e braço fino
+        shape(
+            "M19.8 3.2l1 1-5.6 5.6c1 1.2.9 2.8-.2 3.8-.6.6-.4 1.3.2 1.8.9.9.9 2.6-.3 3.8-1.4 1.4-3.8 1.6-5.4.1l-1.8-1.8c-1.5-1.6-1.3-4 .1-5.4 1.2-1.2 2.9-1.2 3.8-.3.5.6 1.2.8 1.8.2 1-1.1 2.6-1.2 3.8-.2Z" +
+                "M9.4 13.5l1.1 1.1-.6.6-1.1-1.1Z M11.4 15.5l1.1 1.1-.6.6-1.1-1.1Z",
+        )
+        line("M18.6 2.8l2.6 2.6 M4.5 18.5l2.2-2.2", 1.3f)
+    }
+    val Flute = icon {
+        // Flauta doce preenchida na diagonal com bocal e 4 furinhos recortados
+        shape(
+            "M18.4 3.2l2.4 2.4-15.2 15.2-2.4-2.4Z" +
+                circle(15.2f, 8.8f, 0.7f) +
+                circle(13.2f, 10.8f, 0.7f) +
+                circle(11.2f, 12.8f, 0.7f) +
+                circle(9.2f, 14.8f, 0.7f),
+        )
+    }
+    val Trumpet = icon {
+        // Trompete na diagonal com campana aberta, 3 pistões e volta do tubo
+        shape("M16.2 4.2c1.2 1.2 2.4 2.4 3.6 3.6-1.4.4-2.7 1.1-3.8 2.2l-1.8-1.8c1.1-1.1 1.8-2.4 2-4Z")
+        line("M4.2 18.8L15.4 7.6 M9.6 13.4l3 3c1.2 1.2 3.1 1.2 4.3 0s1.2-3.1 0-4.3l-1.5-1.5 M9.8 9.8l2.4 2.4 M11.4 8.2l2.4 2.4 M8.2 11.4l2.4 2.4 M3.4 18l1.6 1.6", 1.45f)
+    }
+    val Clarinet = icon {
+        // Clarinete na diagonal (topo esquerdo -> campana inferior direita) com chaves recortadas
+        shape(
+            "M4.2 3.4l1.4-1.4 12.8 12.8 2.4 1.6-2.4 2.4-1.6-2.4Z" +
+                circle(9.2f, 8.2f, 0.65f) +
+                circle(11.2f, 10.2f, 0.65f) +
+                circle(13.2f, 12.2f, 0.65f),
+        )
+        line("M16.6 18.4l2.2-2.2", 1.5f)
+    }
+    val Harp = icon {
+        // Harpa vertical com coluna, arco superior, caixa de ressonância e cordas
+        line("M6.5 3.5L9 20.5 M6.5 3.5c2.6 1.2 5.4 2.4 11 1.4L14.5 20.5 M7.5 20.5h8.5", 1.55f)
+        line("M9.8 5.2v14.8 M12.2 5.7v14.3 M14.6 5.5v14.5", 1.1f)
     }
     // Ícones arredondados comerciais do dock do Reader
     val DockBack = lineIcon(circle(12f, 12f, 8.5f) + "M13.5 8.5L10 12l3.5 3.5")
