@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -13,8 +14,11 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -283,7 +287,7 @@ private fun SectionBodyText(
     }
 }
 
-private enum class ReaderDockPopup { Key, Capo, Settings }
+private enum class ReaderDockPopup { Key, Capo }
 
 private enum class VisualVisibilityMode(val shortLabel: String, val menuLabel: String, val hidden: Boolean) {
     Visible("Visível", "Mostrar normalmente", false),
@@ -1268,7 +1272,7 @@ fun ReaderScreen(
     var inspectingChord by remember { mutableStateOf<ChordInspectTarget?>(null) }
     var pendingVoicingChoice by remember { mutableStateOf<Pair<ChordInspectTarget, Int>?>(null) }
     var saveSheetOpen by remember { mutableStateOf(false) }
-    var visualsSheetOpen by remember { mutableStateOf(false) }
+    var settingsSheetOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val visualPrefs = remember(context) {
         context.getSharedPreferences("reader_visuals", android.content.Context.MODE_PRIVATE)
@@ -1622,21 +1626,6 @@ fun ReaderScreen(
                         )
                     }
                 }
-                Surface(
-                    onClick = { visualsSheetOpen = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (anyVisualHidden) AppIcons.EyeOff else AppIcons.Eye,
-                            contentDescription = "Elementos visuais da cifra",
-                            tint = if (anyVisualHidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
                 if (extraMeta.isNotEmpty()) {
                     Text(
                         "  •  " + extraMeta.joinToString("  •  "),
@@ -1873,34 +1862,6 @@ fun ReaderScreen(
                                         }
                                     }
                                 }
-                                ReaderDockPopup.Settings -> {
-                                    TextButton(onClick = { playing = !playing }) {
-                                        Text(
-                                            if (playing) "Pausar" else "Rolar",
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (playing) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                    TextButton(onClick = { onSpeed(speed % 10 + 1) }) {
-                                        Text("Vel. $speed", fontWeight = FontWeight.Medium)
-                                    }
-                                    TextButton(onClick = {
-                                        val next = (effectiveFontSize - 1).coerceAtLeast(12)
-                                        pinchFontFloat = next.toFloat()
-                                        onFontSize(next)
-                                        zoomBadgeTrigger++
-                                    }) {
-                                        Text("A−", fontWeight = FontWeight.SemiBold)
-                                    }
-                                    TextButton(onClick = {
-                                        val next = (effectiveFontSize + 1).coerceAtMost(20)
-                                        pinchFontFloat = next.toFloat()
-                                        onFontSize(next)
-                                        zoomBadgeTrigger++
-                                    }) {
-                                        Text("A+", fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
                             }
                             IconButton(
                                 onClick = { activeDockPopup = null },
@@ -1999,14 +1960,10 @@ fun ReaderScreen(
                         DockItem(
                             label = "Ajustes",
                             icon = AppIcons.Settings,
-                            active = activeDockPopup == ReaderDockPopup.Settings,
+                            active = settingsSheetOpen,
                             onClick = {
-                                if (activeDockPopup == ReaderDockPopup.Settings) {
-                                    activeDockPopup = null
-                                } else {
-                                    lastDockPopup = ReaderDockPopup.Settings
-                                    activeDockPopup = ReaderDockPopup.Settings
-                                }
+                                activeDockPopup = null
+                                settingsSheetOpen = true
                             },
                         )
                     }
@@ -2694,149 +2651,231 @@ fun ReaderScreen(
         }
     }
 
-    if (visualsSheetOpen) {
+    if (settingsSheetOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var settingsPage by remember(settingsSheetOpen) { mutableStateOf("main") }
+        fun handleSheetBack() {
+            if (settingsPage == "main") settingsSheetOpen = false else settingsPage = "main"
+        }
         ModalBottomSheet(
-            onDismissRequest = { visualsSheetOpen = false },
+            onDismissRequest = { settingsSheetOpen = false },
             sheetState = sheetState,
             dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
-            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         ) {
-            BackHandler { visualsSheetOpen = false }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+            BackHandler { handleSheetBack() }
+            AnimatedContent(
+                targetState = settingsPage,
+                transitionSpec = {
+                    val forward = targetState != "main"
+                    (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { if (forward) it else -it / 3 } +
+                        fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { if (forward) -it / 3 else it } +
+                            fadeOut(tween(160)))
+                },
+                label = "ReaderSettingsSheetPage",
+            ) { page ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Elementos visuais",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            "Escolha o que exibir nesta ou em todas as cifras",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = { visualsSheetOpen = false }) {
-                        Icon(AppIcons.Close, contentDescription = "Fechar")
-                    }
-                }
-
-                HorizontalDivider(
-                    thickness = 0.6.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                )
-
-                ReaderVisualElement.entries.forEach { elem ->
-                    val mode = visualModes[elem] ?: VisualVisibilityMode.Visible
-                    var menuOpen by remember(elem) { mutableStateOf(false) }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Icon(
-                            elem.icon(),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                elem.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = if (mode.hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                elem.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Box {
-                            Surface(
-                                onClick = { menuOpen = true },
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.height(34.dp),
+                    when (page) {
+                        "main" -> {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    Modifier.padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Icon(
-                                        if (mode.hidden) AppIcons.EyeOff else AppIcons.Eye,
-                                        contentDescription = null,
-                                        tint = if (mode.hidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(16.dp),
+                                Text(
+                                    "Ajustes",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = { settingsSheetOpen = false }) {
+                                    Icon(AppIcons.Close, contentDescription = "Fechar")
+                                }
+                            }
+                            HorizontalDivider(
+                                thickness = 0.6.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            )
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { settingsPage = "visuals" }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Icon(
+                                    if (anyVisualHidden) AppIcons.EyeOff else AppIcons.Eye,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Elementos visuais",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        mode.shortLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (mode.hidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Icon(
-                                        AppIcons.ChevronDown,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp),
+                                        "Ocultar diagramas, seções, duração, intro/solo e tablaturas",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                Icon(
+                                    AppIcons.Chevron,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
-                            DropdownMenu(
-                                expanded = menuOpen,
-                                onDismissRequest = { menuOpen = false },
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        "visuals" -> {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                VisualVisibilityMode.entries.forEach { opt ->
-                                    val selected = opt == mode
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                if (opt.hidden) AppIcons.EyeOff else AppIcons.Eye,
-                                                contentDescription = null,
-                                                tint = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                        text = {
-                                            Text(
-                                                opt.menuLabel,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        },
-                                        onClick = {
-                                            setVisualMode(elem, opt)
-                                            menuOpen = false
-                                        },
+                                IconButton(
+                                    onClick = { settingsPage = "main" },
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(AppIcons.Back, contentDescription = "Voltar")
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Elementos visuais",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        "Escolha o que exibir nesta ou em todas as cifras",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                IconButton(onClick = { settingsSheetOpen = false }) {
+                                    Icon(AppIcons.Close, contentDescription = "Fechar")
+                                }
                             }
+                            HorizontalDivider(
+                                thickness = 0.6.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            )
+                            ReaderVisualElement.entries.forEach { elem ->
+                                val mode = visualModes[elem] ?: VisualVisibilityMode.Visible
+                                var menuOpen by remember(elem) { mutableStateOf(false) }
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    Icon(
+                                        elem.icon(),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            elem.title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (mode.hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            elem.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Box {
+                                        Surface(
+                                            onClick = { menuOpen = true },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.height(34.dp),
+                                        ) {
+                                            Row(
+                                                Modifier.padding(horizontal = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            ) {
+                                                Icon(
+                                                    if (mode.hidden) AppIcons.EyeOff else AppIcons.Eye,
+                                                    contentDescription = null,
+                                                    tint = if (mode.hidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Text(
+                                                    mode.shortLabel,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (mode.hidden) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                Icon(
+                                                    AppIcons.ChevronDown,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuOpen,
+                                            onDismissRequest = { menuOpen = false },
+                                        ) {
+                                            VisualVisibilityMode.entries.forEach { opt ->
+                                                val selected = opt == mode
+                                                DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            if (opt.hidden) AppIcons.EyeOff else AppIcons.Eye,
+                                                            contentDescription = null,
+                                                            tint = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    },
+                                                    text = {
+                                                        Text(
+                                                            opt.menuLabel,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (selected) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.onSurface,
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        setVisualMode(elem, opt)
+                                                        menuOpen = false
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
             }
         }
     }
