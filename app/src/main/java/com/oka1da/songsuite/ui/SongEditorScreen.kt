@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -86,6 +88,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1184,11 +1187,12 @@ fun SongEditorScreen(
 
     if (showDetails) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetBg = MaterialTheme.colorScheme.surfaceContainer
         ModalBottomSheet(
             onDismissRequest = { showDetails = false },
             sheetState = sheetState,
             dragHandle = null,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = sheetBg,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             contentWindowInsets = { WindowInsets(0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
@@ -1197,12 +1201,14 @@ fun SongEditorScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .fillMaxHeight(0.86f),
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         "Dados da música",
                         style = MaterialTheme.typography.titleLarge,
@@ -1217,46 +1223,72 @@ fun SongEditorScreen(
                     thickness = 0.6.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                 )
-                Field("Música *", title, KeyboardCapitalization.Sentences, placeholder = "Nome da música") { title = it }
-                Field("Artista *", artist, KeyboardCapitalization.Words, placeholder = "Nome do artista") { artist = it }
-                Field("Estilo", style, KeyboardCapitalization.Words, placeholder = "Ex.: Rock, Sertanejo, MPB") { style = it }
-                ChipPicker("Tom", key, KEYS, { it }) { key = it }
-                ChipPicker("Afinação", tuning, TUNING_IDS, ::tuningLabel) { tuning = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        Field("BPM", bpm, type = KeyboardType.Number, placeholder = "120") { bpm = it.filter(Char::isDigit).take(3) }
-                    }
-                    Box(Modifier.weight(1f)) {
-                        Field("Duração", duration, placeholder = "3:45") { duration = it.take(8) }
-                    }
-                }
-                Field("Nota rápida", notes, KeyboardCapitalization.Sentences, placeholder = "Anotação curta sobre a música") { notes = it.take(140) }
-                Field("Link de referência", refUrl, type = KeyboardType.Uri, placeholder = "https://...") { refUrl = it }
-                Spacer(Modifier.height(4.dp))
-                Button(
-                    onClick = { showDetails = false },
-                    enabled = title.isNotBlank() && artist.isNotBlank(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = HIGHLIGHT_ORANGE,
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 ) {
-                    Text("Salvar dados", fontWeight = FontWeight.Bold)
-                }
-                if (song != null) {
-                    TextButton(
-                        onClick = {
-                            showDetails = false
-                            confirmDelete = true
-                        },
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding()
+                            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Text("Excluir cifra", color = MaterialTheme.colorScheme.error)
+                        Field("Música *", title, KeyboardCapitalization.Sentences, placeholder = "Nome da música") { title = it }
+                        Field("Artista *", artist, KeyboardCapitalization.Words, placeholder = "Nome do artista") { artist = it }
+                        Field("Estilo", style, KeyboardCapitalization.Words, placeholder = "Ex.: Rock, Sertanejo, MPB") { style = it }
+                        ChipPicker("Tom", key, KEYS, { it }) { key = it }
+                        ChipPicker("Afinação", tuning, TUNING_IDS, ::tuningLabel) { tuning = it }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                Field("BPM", bpm, type = KeyboardType.Number, placeholder = "120") { bpm = it.filter(Char::isDigit).take(3) }
+                            }
+                            Box(Modifier.weight(1f)) {
+                                Field("Duração", duration, placeholder = "3:45") { duration = it.take(8) }
+                            }
+                        }
+                        Field("Nota rápida", notes, KeyboardCapitalization.Sentences, placeholder = "Anotação curta sobre a música") { notes = it.take(140) }
+                        Field("Link de referência", refUrl, type = KeyboardType.Uri, placeholder = "https://...") { refUrl = it }
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = { showDetails = false },
+                            enabled = title.isNotBlank() && artist.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = HIGHLIGHT_ORANGE,
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                        ) {
+                            Text("Salvar dados", fontWeight = FontWeight.Bold)
+                        }
+                        if (song != null) {
+                            TextButton(
+                                onClick = {
+                                    showDetails = false
+                                    confirmDelete = true
+                                },
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            ) {
+                                Text("Excluir cifra", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                     }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(22.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(sheetBg, sheetBg.copy(alpha = 0f)),
+                                ),
+                            ),
+                    )
                 }
             }
         }
