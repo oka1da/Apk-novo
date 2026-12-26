@@ -272,7 +272,7 @@ private fun wrapSectionLines(lines: List<String>, maxCols: Int): List<String> {
         val isPair = Chords.isChordLine(line) && next != null && next.isNotBlank() && !Chords.isChordLine(next)
         if (isPair) {
             var remChord = line
-            var remLyric = next!!
+            var remLyric = next ?: ""
             while (remChord.length > maxCols || remLyric.length > maxCols) {
                 // Escolhe ponto de quebra em espaço da letra, evitando cortar acorde no meio
                 var split = maxCols.coerceAtMost(maxOf(remChord.length, remLyric.length))
@@ -666,7 +666,7 @@ private fun lookupVoicings(chord: String, instrument: ReaderInstrument, maxCount
         ReaderInstrument.Violao, ReaderInstrument.Guitarra -> intArrayOf(4, 9, 2, 7, 11, 4)
         ReaderInstrument.Ukulele -> intArrayOf(7, 0, 4, 9)
         ReaderInstrument.Cavaquinho -> intArrayOf(2, 7, 11, 2)
-        else -> return seed
+        ReaderInstrument.Baixo, ReaderInstrument.Teclado -> return seed
     }
     val required = chordPitchClasses(chord)
     if (required.isEmpty()) return seed
@@ -1698,6 +1698,8 @@ fun ReaderScreen(
                     DropdownMenu(
                         expanded = versionMenuOpen,
                         onDismissRequest = { versionMenuOpen = false },
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         ReaderVersion.entries.forEach { ver ->
                             val isSelected = ver == effectiveVersion
@@ -1786,6 +1788,8 @@ fun ReaderScreen(
                     DropdownMenu(
                         expanded = instrumentMenuOpen,
                         onDismissRequest = { instrumentMenuOpen = false },
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         ReaderInstrument.entries.forEach { inst ->
                             val isSelected = inst == selectedInstrument
@@ -3419,7 +3423,7 @@ fun ReaderScreen(
                                         thumb = {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = Color.White,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 shadowElevation = 3.dp,
                                                 modifier = Modifier.size(16.dp),
                                             ) {}
@@ -3440,7 +3444,7 @@ fun ReaderScreen(
                                                         .fillMaxWidth(fraction)
                                                         .fillMaxHeight()
                                                         .clip(CircleShape)
-                                                        .background(Color.White),
+                                                        .background(MaterialTheme.colorScheme.onSurface),
                                                 )
                                             }
                                         },

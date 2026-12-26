@@ -87,13 +87,13 @@ fun PlaylistEditorScreen(
         bottomBar = { SaveBar("Salvar setlist", name.isNotBlank(), close) { onSave(name, ids) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
+            CleanTextField(
+                label = "Nome do setlist",
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Nome do setlist") },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                placeholder = "Ex.: Show sábado, Acústico...",
+                capitalization = KeyboardCapitalization.Sentences,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Button(
                 onClick = {

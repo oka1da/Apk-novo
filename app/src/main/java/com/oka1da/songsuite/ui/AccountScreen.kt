@@ -95,8 +95,21 @@ internal fun AccountScreen(
                     }
                 }
             }
-            HorizontalDivider()
-            OutlinedButton(onClick = { confirmation = "signout" }, modifier = Modifier.fillMaxWidth()) { Text(if (guest) "Entrar com Google" else "Sair da conta") }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            Surface(
+                onClick = { confirmation = "signout" },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        if (guest) "Entrar com Google" else "Sair da conta",
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (guest) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         }
     }
     confirmation?.let { action ->

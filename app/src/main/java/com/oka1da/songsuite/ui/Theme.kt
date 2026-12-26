@@ -11,24 +11,28 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF080809)
-private val Surface = Color(0xFF1B1B1F)
+private val Background = Color(0xFF0A0A0C)
+private val Surface = Color(0xFF18181C)
 private val Muted = Color(0xFF9A9AA2)
 
 private val Colors = darkColorScheme(
     primary = Color.White,
     onPrimary = Color(0xFF09090B),
-    secondaryContainer = Surface,
+    secondaryContainer = Color(0xFF242429),
     onSecondaryContainer = Color.White,
     background = Background,
     onBackground = Color.White,
     surface = Background,
     onSurface = Color.White,
-    surfaceVariant = Surface,
+    surfaceVariant = Color(0xFF222227),
     onSurfaceVariant = Muted,
+    surfaceContainerLowest = Color(0xFF070709),
+    surfaceContainerLow = Color(0xFF121216),
     surfaceContainer = Surface,
-    surfaceContainerHigh = Surface,
+    surfaceContainerHigh = Color(0xFF222227),
     surfaceContainerHighest = Surface,
+    outline = Color(0xFF3E3E46),
+    outlineVariant = Color(0xFF2C2C33),
 )
 
 private val GraphiteColors = darkColorScheme(

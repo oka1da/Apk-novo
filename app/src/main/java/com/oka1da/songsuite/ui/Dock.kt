@@ -156,9 +156,14 @@ fun FloatingDock(selected: DockTab, onSelect: (DockTab) -> Unit, modifier: Modif
 fun ComingSoonScreen(tab: DockTab) {
     Surface(Modifier.fillMaxSize()) {
         Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(tab.filled, contentDescription = null, Modifier.size(64.dp), MaterialTheme.colorScheme.primary)
-            Text(tab.label, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineSmall)
-            Text("Em breve", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(tab.filled, contentDescription = null, Modifier.size(56.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tab.label, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Disponível em uma próxima atualização",
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

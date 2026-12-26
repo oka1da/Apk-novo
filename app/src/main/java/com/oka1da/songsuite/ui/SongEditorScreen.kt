@@ -53,7 +53,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -1297,11 +1296,11 @@ fun SongEditorScreen(
             },
             title = { Text(if (isReplace) "Substituir acorde" else "Inserir acorde") },
             text = {
-                OutlinedTextField(
+                CleanTextField(
+                    label = "Acorde",
                     value = customChordText,
                     onValueChange = { customChordText = it.replace("\n", "").take(16) },
-                    label = { Text("Acorde (ex.: F#m7, B5(9))") },
-                    singleLine = true,
+                    placeholder = "Ex.: F#m7, B5(9)",
                 )
             },
             confirmButton = {

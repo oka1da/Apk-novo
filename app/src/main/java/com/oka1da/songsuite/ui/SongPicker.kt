@@ -385,7 +385,12 @@ private fun PickerSortButton(sort: SongSort, onSelect: (SongSort) -> Unit) {
     var sortMenu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { sortMenu = true }) { Icon(AppIcons.Sort, contentDescription = "Ordenar") }
-        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+        DropdownMenu(
+            expanded = sortMenu,
+            onDismissRequest = { sortMenu = false },
+            shape = RoundedCornerShape(14.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
             SongSort.entries.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option.label, fontWeight = if (sort == option) FontWeight.Bold else null) },

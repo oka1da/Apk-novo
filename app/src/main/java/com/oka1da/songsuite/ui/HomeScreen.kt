@@ -122,7 +122,7 @@ import java.text.Normalizer
 
 private val ACCENTS = Regex("\\p{Mn}+")
 private val CARD_MODIFIER = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-private val ALL_SONGS_KEY_COLOR = Color(0xFFF97316)
+private val ALL_SONGS_KEY_COLOR = HIGHLIGHT_ORANGE
 
 internal fun searchable(text: String) =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
@@ -938,13 +938,12 @@ private fun NameDialog(title: String, initial: String, onConfirm: (String) -> Un
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            CleanTextField(
+                label = "Nome da seção",
                 value = name,
                 onValueChange = { name = it.take(Library.MAX_TAB_NAME) },
-                label = { Text("Nome da pílula") },
-                placeholder = { Text("Ex: Barzinho, Acústico, Igreja...") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                placeholder = "Ex.: Barzinho, Acústico, Igreja...",
+                capitalization = KeyboardCapitalization.Sentences,
             )
         },
         confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text("Salvar") } },
