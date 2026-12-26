@@ -734,7 +734,13 @@ private fun bassFretPosition(chord: String): IntArray {
 }
 
 @Composable
-private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null, large: Boolean = false) {
+private fun FretboardDiagram(
+    frets: IntArray,
+    chord: String = "",
+    instrument: ReaderInstrument = ReaderInstrument.Violao,
+    dotHighlight: Color? = null,
+    large: Boolean = false,
+) {
     val stringCount = frets.size
     val positive = frets.filter { it > 0 }
     val minFret = positive.minOrNull() ?: 1
@@ -746,6 +752,20 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null, large
     val fretLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
     val scale = if (large) 1.75f else 1f
+
+    val openNotes = remember(instrument) {
+        when (instrument) {
+            ReaderInstrument.Violao, ReaderInstrument.Guitarra -> intArrayOf(4, 9, 2, 7, 11, 4)
+            ReaderInstrument.Ukulele -> intArrayOf(7, 0, 4, 9)
+            ReaderInstrument.Cavaquinho -> intArrayOf(2, 7, 11, 2)
+            ReaderInstrument.Baixo -> intArrayOf(4, 9, 2, 7)
+            ReaderInstrument.Teclado -> intArrayOf()
+        }
+    }
+    val rootPitch = remember(chord) {
+        ROOT_REGEX.find(chord.substringBefore("/"))?.value?.let { NOTE_TO_SEMITONE[it] }
+    }
+    val firstPlayedString = remember(frets) { frets.indexOfFirst { it >= 0 } }
 
     // Detecta pestana (2+ cordas na menor casa pressionada sem corda solta no meio)
     val barreRange: IntRange? = remember(frets) {
@@ -777,9 +797,9 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null, large
     }
 
     val baseWidth = if (stringCount == 6) 68.dp else 58.dp
-    Canvas(Modifier.size(width = baseWidth * scale, height = 66.dp * scale)) {
-        val topPad = 12.dp.toPx() * scale
-        val bottomPad = 5.dp.toPx() * scale
+    Canvas(Modifier.size(width = baseWidth * scale, height = 68.dp * scale)) {
+        val topPad = 4.dp.toPx() * scale
+        val bottomPad = 14.dp.toPx() * scale
         val barH = 8.2.dp.toPx() * scale
         val leftPad = 17.dp.toPx() * scale
         val rightPad = 9.dp.toPx() * scale
@@ -809,7 +829,7 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null, large
             val x = leftPad + s * colStep
             drawLine(lineColor, Offset(x, topPad), Offset(x, topPad + gridH), strokeWidth = 1.dp.toPx() * scale)
         }
-        // Trastes horizontais
+        // Trastes horizontais (pestana superior mais grossa quando na 1ª casa)
         for (f in 0..4) {
             val y = topPad + f * rowStep
             val stroke = (if (f == 0 && startFret == 1) 2.8.dp.toPx() else 1.dp.toPx()) * scale
@@ -841,24 +861,12 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null, large
             }
         }
 
-        // Marcadores (X / O) e dedos com numeração
+        // Dedos no braço com numeração
         val dotRadius = 4.2.dp.toPx() * scale
         for (s in 0 until stringCount) {
             val x = leftPad + s * colStep
             val fret = frets[s]
-            if (fret == -1) {
-                val r = 2.4.dp.toPx() * scale
-                val cy = topPad - 6.dp.toPx() * scale
-                drawLine(lineColor, Offset(x - r, cy - r), Offset(x + r, cy + r), strokeWidth = 1.2.dp.toPx() * scale)
-                drawLine(lineColor, Offset(x - r, cy + r), Offset(x + r, cy - r), strokeWidth = 1.2.dp.toPx() * scale)
-            } else if (fret == 0) {
-                drawCircle(
-                    if (dotHighlight != null) dotHighlight else lineColor,
-                    radius = 2.6.dp.toPx() * scale,
-                    center = Offset(x, topPad - 6.dp.toPx() * scale),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx() * scale),
-                )
-            } else {
+            if (fret > 0) {
                 if (barreRange != null && s in barreRange && fret == barreFretVal) continue
                 val rel = fret - startFret + 1
                 if (rel in 1..4) {
@@ -875,6 +883,32 @@ private fun FretboardDiagram(frets: IntArray, dotHighlight: Color? = null, large
                             topLeft = Offset(x - numLayout.size.width / 2f, cy - numLayout.size.height / 2f),
                         )
                     }
+                }
+            }
+        }
+
+        // Indicadores inferiores das cordas (× abafada, ● bordão/tônica, ○ corda tocada)
+        val bottomY = topPad + gridH + 7.5.dp.toPx() * scale
+        val markerR = 2.4.dp.toPx() * scale
+        for (s in 0 until stringCount) {
+            val x = leftPad + s * colStep
+            val fret = frets[s]
+            if (fret == -1) {
+                val r = 2.2.dp.toPx() * scale
+                drawLine(dotColor, Offset(x - r, bottomY - r), Offset(x + r, bottomY + r), strokeWidth = 1.3.dp.toPx() * scale)
+                drawLine(dotColor, Offset(x - r, bottomY + r), Offset(x + r, bottomY - r), strokeWidth = 1.3.dp.toPx() * scale)
+            } else {
+                val isRootOrBass = s == firstPlayedString ||
+                    (rootPitch != null && s < openNotes.size && (openNotes[s] + fret) % 12 == rootPitch)
+                if (isRootOrBass) {
+                    drawCircle(dotColor, radius = markerR, center = Offset(x, bottomY))
+                } else {
+                    drawCircle(
+                        dotColor.copy(alpha = 0.85f),
+                        radius = markerR,
+                        center = Offset(x, bottomY),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx() * scale),
+                    )
                 }
             }
         }
@@ -953,10 +987,10 @@ private fun ChordDiagram(
         Spacer(Modifier.height(4.dp))
         when (instrument) {
             ReaderInstrument.Violao, ReaderInstrument.Guitarra, ReaderInstrument.Ukulele, ReaderInstrument.Cavaquinho -> {
-                activeFrets?.let { FretboardDiagram(it) }
+                activeFrets?.let { FretboardDiagram(it, chord = chord, instrument = instrument) }
             }
             ReaderInstrument.Teclado -> PianoChordDiagram(chord)
-            ReaderInstrument.Baixo -> activeFrets?.let { FretboardDiagram(it, dotHighlight = HIGHLIGHT_ORANGE) }
+            ReaderInstrument.Baixo -> activeFrets?.let { FretboardDiagram(it, chord = chord, instrument = instrument, dotHighlight = HIGHLIGHT_ORANGE) }
         }
     }
 }
@@ -2028,6 +2062,8 @@ fun ReaderScreen(
                                         } else if (currentFrets != null) {
                                             FretboardDiagram(
                                                 frets = currentFrets,
+                                                chord = chord,
+                                                instrument = selectedInstrument,
                                                 dotHighlight = if (selectedInstrument == ReaderInstrument.Baixo) HIGHLIGHT_ORANGE else null,
                                                 large = true,
                                             )
