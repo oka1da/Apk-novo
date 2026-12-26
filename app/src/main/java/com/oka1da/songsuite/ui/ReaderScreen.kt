@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1090,46 +1091,50 @@ private fun PreviewAudioCard(
 
     val expanded = (playing || loading) && canExpand
     val buttonSize = 46.dp
+    val animatedWidth by animateDpAsState(
+        targetValue = if (expanded) 156.dp else buttonSize,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "PreviewAudioWidth",
+    )
 
-    if (expanded) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier
-                .height(buttonSize)
-                .width(156.dp)
-                .animateContentSize(tween(240, easing = FastOutSlowInEasing)),
+    Surface(
+        shape = CircleShape,
+        color = if (!expanded && (playing || loading)) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .height(buttonSize)
+            .width(animatedWidth),
+    ) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .padding(start = if (expanded) 5.dp else 0.dp, end = if (expanded) 12.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
         ) {
-            Row(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = 5.dp, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Surface(
+                onClick = ::toggle,
+                shape = CircleShape,
+                color = if (playing || loading) HIGHLIGHT_ORANGE else Color.Transparent,
+                modifier = Modifier.size(if (expanded) 36.dp else buttonSize),
             ) {
-                Surface(
-                    onClick = ::toggle,
-                    shape = CircleShape,
-                    color = HIGHLIGHT_ORANGE,
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White,
-                            )
-                        } else {
-                            Icon(
-                                AppIcons.Stop,
-                                contentDescription = "Parar prévia",
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
+                Box(contentAlignment = Alignment.Center) {
+                    if (loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(17.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White,
+                        )
+                    } else {
+                        Icon(
+                            if (playing) AppIcons.Stop else AppIcons.Play,
+                            contentDescription = if (playing) "Parar prévia" else "Ouvir prévia",
+                            tint = if (playing) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(if (playing) 16.dp else 20.dp),
+                        )
                     }
                 }
+            }
+            if (expanded) {
                 // Barra de progresso clicável (seek)
                 Box(
                     Modifier
@@ -1160,47 +1165,6 @@ private fun PreviewAudioCard(
                                 .fillMaxHeight()
                                 .clip(CircleShape)
                                 .background(HIGHLIGHT_ORANGE),
-                        )
-                    }
-                }
-            }
-        }
-    } else {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClick = ::toggle)
-                .animateContentSize(tween(240, easing = FastOutSlowInEasing)),
-        ) {
-            if (!playing && !loading && canExpand) {
-                Text(
-                    "Escutar",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
-            Surface(
-                shape = CircleShape,
-                color = if (playing || loading) HIGHLIGHT_ORANGE else MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(buttonSize),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = Color.White,
-                        )
-                    } else {
-                        Icon(
-                            if (playing) AppIcons.Stop else AppIcons.Play,
-                            contentDescription = if (playing) "Parar prévia" else "Escutar prévia",
-                            tint = if (playing) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(if (playing) 17.dp else 19.dp),
                         )
                     }
                 }
