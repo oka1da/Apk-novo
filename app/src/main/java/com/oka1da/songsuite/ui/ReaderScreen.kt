@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -2942,11 +2943,13 @@ fun ReaderScreen(
             AnimatedContent(
                 targetState = settingsPage,
                 transitionSpec = {
-                    val forward = targetState != "main"
-                    (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { if (forward) it else -it / 3 } +
-                        fadeIn(tween(200))) togetherWith
-                        (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { if (forward) -it / 3 else it } +
-                            fadeOut(tween(160)))
+                    val enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 3 } +
+                        fadeIn(tween(220, easing = FastOutSlowInEasing))
+                    val exit = slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 } +
+                        fadeOut(tween(150))
+                    (enter togetherWith exit).using(
+                        SizeTransform(clip = true) { _, _ -> tween(280, easing = FastOutSlowInEasing) }
+                    )
                 },
                 label = "ReaderSettingsSheetPage",
             ) { page ->
