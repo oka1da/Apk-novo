@@ -885,15 +885,19 @@ private fun FretboardDiagram(
     }
     val firstPlayedString = remember(frets) { frets.indexOfFirst { it >= 0 } }
 
-    // Detecta pestana (2+ cordas na menor casa pressionada sem corda solta no meio)
+    // Detecta pestana real (padrão comercial): evita mini-pestana falsa em acordes abertos como Em, A, D
     val barreRange: IntRange? = remember(frets) {
+        val pressedCount = frets.count { it > 0 }
         val minPos = frets.filter { it > 0 }.minOrNull() ?: return@remember null
         val atMin = frets.indices.filter { frets[it] == minPos }
         if (atMin.size < 2) return@remember null
         val first = atMin.first()
         val last = atMin.last()
-        val hasOpenInside = (first..last).any { frets[it] == 0 }
-        if (!hasOpenInside) first..last else null
+        val hasOpenOrMutedInside = (first..last).any { frets[it] <= 0 }
+        if (hasOpenOrMutedInside) return@remember null
+        val isFullOrRequiredBarre = pressedCount > 4
+        val isTopStringsBarre = last == frets.lastIndex && (atMin.size >= 3 || (first == frets.lastIndex - 1 && pressedCount >= 4))
+        if (isFullOrRequiredBarre || isTopStringsBarre) first..last else null
     }
 
     // Atribui dedos (1..4) de forma natural: pestana usa dedo 1; demais ordenados por casa e corda
