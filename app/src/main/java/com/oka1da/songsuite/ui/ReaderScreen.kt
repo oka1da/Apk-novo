@@ -1054,45 +1054,78 @@ private fun FretboardDiagram(
 }
 
 @Composable
-private fun PianoChordDiagram(chord: String) {
-    val active = remember(chord) { chordPitchClasses(chord) }
-    val whitePitches = intArrayOf(0, 2, 4, 5, 7, 9, 11)
-    val blackSpecs = listOf(1 to 0, 3 to 1, 6 to 3, 8 to 4, 10 to 5) // pitchClass to whiteIndexLeft
-    val borderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-    val whiteFill = MaterialTheme.colorScheme.surfaceContainerHighest
-    val blackFill = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-    Canvas(Modifier.size(width = 62.dp, height = 46.dp)) {
-        val wKeyW = size.width / whitePitches.size
+private fun PianoChordDiagram(chord: String, sizeScale: Float = 1f) {
+    val scale = sizeScale.coerceIn(0.75f, 1.35f)
+    val voicedSemitones: Set<Int> = remember(chord) {
+        val pitches = chordPitchClasses(chord)
+        val root = ROOT_REGEX.find(chord.substringBefore("/"))?.value?.let { NOTE_TO_SEMITONE[it] }
+            ?: pitches.minOrNull()
+            ?: return@remember emptySet()
+        pitches.map { p -> if (p < root) p + 12 else p }.toSet()
+    }
+    // 2 oitavas (14 teclas brancas: C..B, C'..B')
+    val whiteSemitones = intArrayOf(0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23)
+    val blackSpecs = listOf(
+        1 to 0, 3 to 1, 6 to 3, 8 to 4, 10 to 5,
+        13 to 7, 15 to 8, 18 to 10, 20 to 11, 22 to 12,
+    )
+    val borderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val keyFill = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+    val dotFill = MaterialTheme.colorScheme.onSurface
+    val surfaceBg = MaterialTheme.colorScheme.surface
+    Canvas(Modifier.size(width = 154.dp * scale, height = 52.dp * scale)) {
+        val wKeyW = size.width / whiteSemitones.size
         val h = size.height
-        val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-        whitePitches.forEachIndexed { idx, pitch ->
-            val x = idx * wKeyW
-            val fill = if (pitch in active) HIGHLIGHT_ORANGE else whiteFill
-            drawRoundRect(
-                color = fill,
-                topLeft = Offset(x + 0.5f, 0f),
-                size = Size(wKeyW - 1f, h),
-                cornerRadius = radius,
-            )
-            drawRoundRect(
+        val strokeW = 0.9.dp.toPx() * scale
+        val corner = CornerRadius(2.dp.toPx() * scale, 2.dp.toPx() * scale)
+
+        // Moldura externa e divisórias das teclas brancas (visual limpo monocromático)
+        drawRoundRect(
+            color = borderColor,
+            topLeft = Offset(strokeW / 2f, strokeW / 2f),
+            size = Size(size.width - strokeW, h - strokeW),
+            cornerRadius = corner,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW),
+        )
+        for (i in 1 until whiteSemitones.size) {
+            val x = i * wKeyW
+            drawLine(
                 color = borderColor,
-                topLeft = Offset(x + 0.5f, 0f),
-                size = Size(wKeyW - 1f, h),
-                cornerRadius = radius,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx()),
+                start = Offset(x, 0f),
+                end = Offset(x, h),
+                strokeWidth = strokeW,
             )
         }
+
+        // Teclas pretas preenchidas
         val bKeyW = wKeyW * 0.62f
-        val bKeyH = h * 0.60f
-        blackSpecs.forEach { (pitch, leftWhiteIdx) ->
+        val bKeyH = h * 0.58f
+        val blackRadius = CornerRadius(1.2.dp.toPx() * scale, 1.2.dp.toPx() * scale)
+        blackSpecs.forEach { (semi, leftWhiteIdx) ->
             val x = (leftWhiteIdx + 1) * wKeyW - bKeyW / 2f
-            val fill = if (pitch in active) HIGHLIGHT_ORANGE else blackFill
             drawRoundRect(
-                color = fill,
+                color = keyFill,
                 topLeft = Offset(x, 0f),
                 size = Size(bKeyW, bKeyH),
-                cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
+                cornerRadius = blackRadius,
             )
+            if (semi in voicedSemitones) {
+                val cx = x + bKeyW / 2f
+                val cy = bKeyH - 4.8.dp.toPx() * scale
+                val r = 2.8.dp.toPx() * scale
+                drawCircle(color = dotFill, radius = r + 1.1.dp.toPx() * scale, center = Offset(cx, cy))
+                drawCircle(color = surfaceBg, radius = r * 0.68f, center = Offset(cx, cy))
+            }
+        }
+
+        // Bolinhas das notas ativas nas teclas brancas
+        val whiteDotR = 2.7.dp.toPx() * scale
+        val whiteDotY = h - 7.5.dp.toPx() * scale
+        whiteSemitones.forEachIndexed { idx, semi ->
+            if (semi in voicedSemitones) {
+                val cx = (idx + 0.5f) * wKeyW
+                drawCircle(color = dotFill, radius = whiteDotR, center = Offset(cx, whiteDotY))
+            }
         }
     }
 }
@@ -1107,10 +1140,11 @@ private fun ChordDiagram(
 ) {
     val voicings = remember(chord, instrument) { lookupVoicings(chord, instrument) }
     val activeFrets = voicings.getOrNull(voicingIndex.coerceIn(0, (voicings.size - 1).coerceAtLeast(0)))
+    val cardWidth = if (instrument == ReaderInstrument.Teclado) 160.dp * sizeScale else 70.dp * sizeScale
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(70.dp * sizeScale)
+            .width(cardWidth)
             .clip(RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 2.dp),
@@ -1128,7 +1162,7 @@ private fun ChordDiagram(
             ReaderInstrument.Violao, ReaderInstrument.Guitarra, ReaderInstrument.Ukulele, ReaderInstrument.Cavaquinho -> {
                 activeFrets?.let { FretboardDiagram(it, chord = chord, instrument = instrument, sizeScale = sizeScale) }
             }
-            ReaderInstrument.Teclado -> PianoChordDiagram(chord)
+            ReaderInstrument.Teclado -> PianoChordDiagram(chord, sizeScale = sizeScale)
             ReaderInstrument.Baixo -> activeFrets?.let {
                 FretboardDiagram(it, chord = chord, instrument = instrument, dotHighlight = HIGHLIGHT_ORANGE, sizeScale = sizeScale)
             }
