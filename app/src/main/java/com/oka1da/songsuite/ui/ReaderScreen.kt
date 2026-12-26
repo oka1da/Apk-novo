@@ -3362,9 +3362,9 @@ fun ReaderScreen(
                                 }
                             }
 
-                            // 3. Tamanho com slider interativo (oculta o resto do menu enquanto desliza)
+                            // 3. Tamanho com slider interativo fino e branco (oculta o resto do menu enquanto desliza)
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = if (draggingDiagramSlider) {
                                     MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
                                 } else {
@@ -3378,10 +3378,8 @@ fun ReaderScreen(
                                 Column(
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(
-                                            horizontal = if (draggingDiagramSlider) 16.dp else 0.dp,
-                                            vertical = if (draggingDiagramSlider) 10.dp else 4.dp,
-                                        ),
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Row(
                                         Modifier.fillMaxWidth(),
@@ -3391,13 +3389,15 @@ fun ReaderScreen(
                                             "Tamanho dos diagramas",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
                                         Text(
                                             "${(diagramSizeScale * 100).toInt()}%",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = HIGHLIGHT_ORANGE,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                     Slider(
@@ -3413,11 +3413,37 @@ fun ReaderScreen(
                                         },
                                         enabled = !hideDiagrams,
                                         valueRange = 0.75f..1.35f,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = HIGHLIGHT_ORANGE,
-                                            activeTrackColor = HIGHLIGHT_ORANGE,
-                                            inactiveTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
-                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(28.dp),
+                                        thumb = {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = Color.White,
+                                                shadowElevation = 3.dp,
+                                                modifier = Modifier.size(16.dp),
+                                            ) {}
+                                        },
+                                        track = { sliderState ->
+                                            val fraction = ((sliderState.value - sliderState.valueRange.start) /
+                                                (sliderState.valueRange.endInclusive - sliderState.valueRange.start))
+                                                .coerceIn(0f, 1f)
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)),
+                                            ) {
+                                                Box(
+                                                    Modifier
+                                                        .fillMaxWidth(fraction)
+                                                        .fillMaxHeight()
+                                                        .clip(CircleShape)
+                                                        .background(Color.White),
+                                                )
+                                            }
+                                        },
                                     )
                                 }
                             }
