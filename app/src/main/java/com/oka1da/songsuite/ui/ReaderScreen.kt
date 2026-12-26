@@ -2739,28 +2739,16 @@ fun ReaderScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(11.dp),
-                            color = if (mode.hidden) {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            } else {
-                                HIGHLIGHT_ORANGE.copy(alpha = 0.14f)
-                            },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    elem.icon(),
-                                    contentDescription = null,
-                                    tint = if (mode.hidden) MaterialTheme.colorScheme.onSurfaceVariant else HIGHLIGHT_ORANGE,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
-                        }
+                        Icon(
+                            elem.icon(),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp),
+                        )
                         Column(Modifier.weight(1f)) {
                             Text(
                                 elem.title,
